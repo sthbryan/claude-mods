@@ -151,12 +151,25 @@ async function decide($: EngineInterface) {
   }
 }
 
+async function loadAuto($: EngineInterface) {
+  const stored = await $.store.get('auto')
+  if (stored && typeof stored === 'object') await update($, auto, () => ({ ...DEFAULT_AUTO, ...(stored as Partial<AutoSettings>) }))
+}
+
 export const register: Register = on => {
+  // Claude Code empties the mod's state when /clear or /resume swaps the
+  // conversation, with no session.start: the settings are read again.
+  on('session.load', async ($, e, next) => {
+    const r = await next(e)
+    await loadAuto($)
+    void refresh($).catch(() => undefined)
+    return r
+  })
+
   on('session.start', async ($, e, next) => {
     const r = await next(e)
     home = await $.env.get('HOME').catch(() => undefined)
-    const stored = await $.store.get('auto')
-    if (stored && typeof stored === 'object') await update($, auto, () => ({ ...DEFAULT_AUTO, ...(stored as Partial<AutoSettings>) }))
+    await loadAuto($)
     await $.command
       .register({ name: 'context-meter', description: 'What fills the context window, and a compact button' })
       .catch(err => $.ui.log(`context-meter: command not registered: ${String(err)}`, { to: 'debug' }))
