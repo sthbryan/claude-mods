@@ -110,7 +110,8 @@ export const register: Register = on => {
   })
 
   on('session.end', async ($, e, next) => {
-    if (e.reason !== 'resume') await clean($).catch(() => undefined)
+    // After /clear and /resume the process goes on, and may draw the same pictures again.
+    if (e.reason !== 'resume' && e.reason !== 'clear') await clean($).catch(() => undefined)
     return next(e)
   })
 
@@ -298,6 +299,8 @@ async function probe($: EngineInterface, requestId: string, tries = 6) {
     $.clock.after(500, () => probe($, requestId, tries - 1))
     return
   }
+  // Asked again after /clear and /resume, which empty the mod's state.
+  isProbing = false
   await update($, pictures, () => deny === undefined)
 }
 
