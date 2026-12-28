@@ -77,6 +77,8 @@ let toastedFor = 0
 let askedFor = 0
 /** The lifetime Claude Code itself reports; older versions report none. */
 let engineTtl: Ttl | undefined
+/** The session the clock last saw, to notice a /resume. */
+let boundTo: string | undefined
 let isBusy = false
 let settingLang: Lang | null = null
 let tally: Tally = emptyTally()
@@ -203,6 +205,12 @@ async function ping($: EngineInterface) {
 }
 
 async function tick($: EngineInterface, wantToast: boolean) {
+  const sid = await $.session.id().catch(() => undefined)
+  if (sid !== boundTo) {
+    // Another conversation took this one's place: pick up what it measured.
+    boundTo = sid
+    await restore($).catch(() => undefined)
+  }
   const s = await snapshot($)
   const { view, now, ttl, warm } = s
   const clock = view.leftMs > 0 ? fmtClock(view.leftMs) : ''
@@ -260,6 +268,24 @@ async function forget($: EngineInterface) {
   }
 }
 
+/** The settings kept across sessions. */
+async function loadChoices($: EngineInterface) {
+  const [savedGuard, choice, prices] = await Promise.all(['guard', 'ttlChoice', 'apiPrices'].map(key => $.store.get(key).catch(() => undefined)))
+  if (typeof savedGuard === 'boolean') await update($, guard, () => savedGuard)
+  if (choice === 'auto' || choice === '5m' || choice === '1h') await update($, ttlChoice, () => choice)
+  if (typeof prices === 'boolean') await update($, apiPrices, () => prices)
+  showApi = await read($, apiPrices)
+}
+
+/** Starts the meter over: another conversation has another cache. */
+async function reset($: EngineInterface) {
+  await update($, samples, () => [])
+  await update($, observedTtl, () => null)
+  await update($, warmUntil, () => 0)
+  await update($, compactedAt, () => 0)
+  lastKey = ''
+}
+
 /** Picks up what this session measured before a reload. */
 async function restore($: EngineInterface) {
   if ((await read($, samples)).length > 0) return
@@ -314,17 +340,10 @@ export const register: Register = (on, options) => {
     setting = await readSettingTtl($)
     const language = await $.settings.read({ key: 'language' }).catch(() => undefined)
     settingLang = langOf(typeof language === 'string' ? language : undefined)
-    const stored = (key: string) => $.store.get(key).catch(() => undefined)
-    const kept = await stored('langTally')
+    const kept = await $.store.get('langTally').catch(() => undefined)
     if (kept && typeof kept === 'object') tally = { ...emptyTally(), ...(kept as Partial<Tally>) }
     await refreshAccount($, options.ttl)
-    const savedGuard = await stored('guard')
-    if (typeof savedGuard === 'boolean') await update($, guard, () => savedGuard)
-    const choice = await stored('ttlChoice')
-    if (choice === 'auto' || choice === '5m' || choice === '1h') await update($, ttlChoice, () => choice)
-    const prices = await stored('apiPrices')
-    if (typeof prices === 'boolean') await update($, apiPrices, () => prices)
-    showApi = await read($, apiPrices)
+    await loadChoices($)
 
     await $.command.register({
       name: 'cache',
@@ -339,19 +358,24 @@ export const register: Register = (on, options) => {
   })
 
   on('session.end', async ($, e, next) => {
-    if (e.reason === 'clear') {
-      // /clear starts a new conversation and a new cache.
-      await update($, samples, () => [])
-      await update($, observedTtl, () => null)
-      await update($, warmUntil, () => 0)
-      await update($, compactedAt, () => 0)
-      await forget($)
-      lastKey = ''
+    // /clear and /resume swap the conversation and the process goes on, with
+    // no session.start: the clock stays, and picks up a resumed one by its id.
+    if (e.reason === 'clear' || e.reason === 'resume') {
+      await reset($)
+      if (e.reason === 'clear') await forget($)
       return next(e)
     }
     ticker?.cancel()
     ticker = undefined
     return next(e)
+  })
+
+  // Claude Code empties the mod's state when /clear or /resume swaps the
+  // conversation, after session.end: the settings are read again.
+  on('session.load', async ($, e, next) => {
+    const r = await next(e)
+    await loadChoices($)
+    return r
   })
 
   on('session.compact', async ($, e, next) => {

@@ -378,3 +378,46 @@ test('it does not ask when Claude Code says the cache is warm, and shows the lif
   expect((await $.command.run(run('status'))).text).toContain('1h cache (detected: reported by Claude Code)')
   expect((await send($)).text).toBe('ok')
 })
+
+test('/resume swaps the meter to the other session and the clock goes on', async ($, on) => {
+  const engine: Engine = { sid: 'sess-1' }
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  const kept = memory(on, { 'samples:sess-1': [big(T0)], 'samples:sess-2': [big(T0 - 5 * MIN, { read: 90_000 })], sessions: ['sess-2', 'sess-1'] })
+  const clock = base(on, T0 + MIN, [], false, PLAN, engine)
+  let pings = 0
+  on('model.fork', () => {
+    pings++
+    return { value: { isAnswered: true, text: 'ok', usage: usage(100_000, 0) } } as never
+  })
+  await start($)
+  expect((await $.command.run(run('status'))).text).toContain('200k tokens')
+
+  await $.session.end({ reason: 'resume', sessionId: 'sess-1', resume: { id: 'sess-1' } } as never)
+  engine.sid = 'sess-2'
+  await clock.advance(1000)
+  expect((await $.command.run(run('status'))).text).toContain('100k tokens')
+  expect(kept['samples:sess-1']).toBeDefined()
+
+  await $.command.run(run('warm 2h'))
+  await clock.advance(50 * MIN)
+  expect(pings).toBe(1)
+})
+
+test('a guard turned off stays off after /clear, which empties the mod\'s state', async ($, on) => {
+  base(on, T0 + MIN, [], true, PLAN)
+  let isEmptied = false
+  on('state.get', { key: 'guard' }, (_, e, next) => (isEmptied ? ({ value: { value: undefined, version: 0 } } as never) : next(e)))
+  on('state.set', { key: 'guard' }, (_, e, next) => {
+    isEmptied = false
+    return next(e)
+  })
+  // Only the engine can answer with a new session's id, so this one refuses the swap.
+  on('session.load', () => {
+    isEmptied = true
+    return { skip: 'test' }
+  })
+  await start($)
+  await $.command.run(run('guard off'))
+  await $.session.load({})
+  expect((await $.command.run(run('status'))).text).toContain('Confirm cold sends: no')
+})
