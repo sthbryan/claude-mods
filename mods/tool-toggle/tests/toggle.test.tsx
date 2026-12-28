@@ -227,6 +227,17 @@ const terminal = (on: On) => {
   on('tool.call', () => ({ result: {} }))
 }
 
+test('in the terminal, a connector goes off by its own name and /tools list says so', async ($, on) => {
+  mock.store(on)
+  terminal(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect((await $.command.run(run('off gmail'))).text).toBe('Claude ai Gmail: off on this computer')
+  expect((await $.tool.call({ tool: 'mcp__claude_ai_Gmail__send' } as never)).deny).toContain('tool-toggle')
+  const listed = (await $.command.run(run('list'))).text
+  expect(listed).toContain('Claude ai Gmail: off on this computer')
+  expect(listed).toContain('Linear: on')
+})
+
 test('a block made by another open session is kept when this one makes its own', async ($, on) => {
   const box = { value: ['Bash'] as unknown }
   on('store.get', () => ({ value: box.value }) as never)

@@ -192,7 +192,12 @@ const setGroup = async ($: EngineInterface, g: Group, on: boolean, scope: Scope 
 
 const findGroup = (word: string, gs: Group[]) => {
   const w = word.toLowerCase()
-  return gs.find(g => g.section !== 'builtin' && (g.name.toLowerCase() === w || g.prefix.toLowerCase() === w))
+  const servers = gs.filter(g => g.section !== 'builtin')
+  const exact = servers.find(g => g.name.toLowerCase() === w || g.prefix.toLowerCase() === w)
+  if (exact) return exact
+  // The terminal names a connector "Claude ai Gmail": its own name is enough when only one ends so.
+  const ending = servers.filter(g => g.name.toLowerCase().endsWith(` ${w}`))
+  return ending.length === 1 ? ending[0] : undefined
 }
 
 const SECTIONS: { key: Section; title: string }[] = [
@@ -275,7 +280,7 @@ export const register: Register = on => {
 
     if (verb === 'list') {
       const lines = gs
-        .filter(g => g.section === 'connector' || g.section === 'local')
+        .filter(g => g.section !== 'builtin' && !LOCKED.has(g.prefix))
         .map(g => {
           const where = scopeOf(g, off)
           return `- ${g.name}: ${where ? (where === 'account' ? 'off everywhere' : 'off on this computer') : 'on'}`
