@@ -73,6 +73,8 @@ let base: { ttl: Ttl; source: string } = { ttl: '5m', source: 'default' }
 let ticker: { cancel: () => void } | undefined
 let lastKey = ''
 let toastedFor = 0
+/** The cold cache already asked about, by its last request: one question each. */
+let askedFor = 0
 let isBusy = false
 let settingLang: Lang | null = null
 let tally: Tally = emptyTally()
@@ -397,7 +399,12 @@ export const register: Register = (on, options) => {
     }
     if (isPerson && (await read($, guard))) {
       const { view } = await snapshot($)
-      if (view.kind === 'cold' && view.tokens >= guardMin && view.cost) {
+      const last = view.last?.startedAt ?? 0
+      // Asked once per cold cache: a no leaves the message in the box, and
+      // sending it again is the yes.
+      const isDue = view.kind === 'cold' && view.tokens >= guardMin && askedFor !== last
+      if (isDue && view.cost) {
+        askedFor = last
         const t = STRINGS[lang()]
         const weight = weightOf(view)
         const send = t.send(weight)

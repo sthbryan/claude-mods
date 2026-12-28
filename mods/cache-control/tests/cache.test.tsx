@@ -167,12 +167,25 @@ test('on a subscription the cold-send question speaks of plan limits, in the lan
   expect(asked[0]).toContain('a precio de API)')
   expect(asked[0]).toContain('Enviar igual (~$')
   expect(asked[0]).toContain('Caché fría')
+})
 
-  // API prices turned off: the plan weight alone.
+test('with API prices off the question gives the plan weight alone', async ($, on) => {
+  const asked = asking(on, [{ kind: 'five_hour', percentUsed: 40, resetsAt: T0 + 3_600_000 }])
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.command.run(run('prices off'))
-  await $.prompt.submit({ text: 'otra vez, por favor', origin: { kind: 'composer' }, wait: false })
-  expect(asked[1]).toContain('límites de tu plan')
-  expect(asked[1]).not.toContain('$')
+  await $.prompt.submit({ text: 'puedes revisar si esto está bien y también el README', origin: { kind: 'composer' }, wait: false })
+  expect(asked[0]).toContain('límites de tu plan')
+  expect(asked[0]).not.toContain('$')
+})
+
+test('after a no, sending again goes ahead without asking a second time', async ($, on) => {
+  const asked = asking(on, [])
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const send = () => $.prompt.submit({ text: 'hola', origin: { kind: 'composer' }, wait: false })
+  expect((await send()).drop).toContain('Send it again')
+  expect((await send()).text).toBe('hola')
+  expect((await send()).text).toBe('hola')
+  expect(asked).toHaveLength(1)
 })
 
 test('on the API it speaks of dollars, and English by default', async ($, on) => {

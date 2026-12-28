@@ -1,4 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { accountOf, decideTtl, fmtClock, fmtTokens, observeTtl, parseDuration } from '../hooks/cache'
@@ -44,15 +45,18 @@ const memory = (on: On, kept: Record<string, unknown> = {}) => {
   return kept
 }
 
-const base = (on: On, now: number, seeded: Sample[] = [], store = true, limits: unknown[] = []) => {
+/** What a test changes of the engine: the session's id, its cache's figures, a refused prompt. */
+type Engine = { sid?: string; promptCache?: unknown; drop?: string }
+
+const base = (on: On, now: number, seeded: Sample[] = [], store = true, limits: unknown[] = [], more: Engine = {}) => {
   if (store) mock.store(on)
   const clock = mock.clock(on, { now })
   on('command.register', () => ({ value: { command: 'cache' } }))
   on('ui.log', () => ({ value: undefined }) as never)
   on('ui.toast', () => ({ value: undefined }) as never)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  on('session.id', () => ({ value: 'sess-1' }) as never)
-  on('session.usage', () => ({ value: { startedAt: T0, context: { window: 1_000_000 }, rateLimits: limits } }) as never)
+  on('session.id', () => ({ value: more.sid ?? 'sess-1' }) as never)
+  on('session.usage', () => ({ value: { startedAt: T0, context: { window: 1_000_000 }, rateLimits: limits, promptCache: more.promptCache } }) as never)
   // The seeded requests are what the session measured before; later writes win.
   let isWritten = false
   on('state.set', (_, e, next) => {
@@ -62,13 +66,13 @@ const base = (on: On, now: number, seeded: Sample[] = [], store = true, limits: 
   on('state.get', ($, e, next) =>
     e.key === 'samples' && !isWritten ? { value: { value: { shape: 'samples-1', value: seeded }, version: 1 } } : next(e),
   )
-  on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('prompt.submit', (_, e) => (more.drop ? { drop: more.drop } : { text: e.text }))
   on('tool.call', () => ({ deny: 'dismissed' }))
   return clock
 }
-const start = ($: Parameters<Parameters<typeof test>[1]>[0]) => $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+const start = ($: Parameters<TestBody>[0]) => $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 
-const step = async ($: Parameters<Parameters<typeof test>[1]>[0], turnId: string) => {
+const step = async ($: Parameters<TestBody>[0], turnId: string) => {
   for await (const _ of $.turn.step({ turnId, index: 0, model: 'claude-opus-5-5' } as never)) void _
 }
 
@@ -346,4 +350,21 @@ test('a reply whose usage lacks cache counters never puts NaN on screen', async 
   await start($)
   await step($, 't1')
   expect((await $.command.run(run('status'))).text).not.toContain('NaN')
+})
+
+// ---- the question, the engine's own cache, /resume ----------------------------
+
+const send = ($: Parameters<TestBody>[0]) => $.prompt.submit({ text: 'ok', origin: { kind: 'composer' }, wait: false })
+
+test('a cache that goes cold again after new requests is asked about again', async ($, on) => {
+  const clock = base(on, T0 + 2 * 60 * MIN, [big(T0)], true, PLAN)
+  on('turn.step', async function* (_, e) {
+    return { turnId: e.turnId, index: e.index, answer: 'ok', toolUses: [], usage: usage(190_000, 10_000) } as never
+  })
+  await start($)
+  expect((await send($)).drop).toBeDefined()
+  expect((await send($)).text).toBe('ok')
+  await step($, 't2')
+  await clock.advance(61 * MIN)
+  expect((await send($)).drop).toBeDefined()
 })
