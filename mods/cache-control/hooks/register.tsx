@@ -75,6 +75,8 @@ let lastKey = ''
 let toastedFor = 0
 /** The cold cache already asked about, by its last request: one question each. */
 let askedFor = 0
+/** The lifetime Claude Code itself reports; older versions report none. */
+let engineTtl: Ttl | undefined
 let isBusy = false
 let settingLang: Lang | null = null
 let tally: Tally = emptyTally()
@@ -110,12 +112,13 @@ async function snapshot($: EngineInterface): Promise<Snapshot> {
   const now = await $.clock.now()
   const seen = await read($, observedTtl)
   const chosen = await read($, ttlChoice)
-  const ttl = chosen !== 'auto' ? chosen : (seen ?? base.ttl)
+  const auto = engineTtl ?? seen ?? base.ttl
+  const ttl = chosen !== 'auto' ? chosen : auto
   const list = await read($, samples)
   return {
     ttl,
     ttlSource:
-      chosen !== 'auto' ? 'set by hand' : seen ? `detected: observed from traffic (${base.source} said ${base.ttl})` : `detected: ${base.source}`,
+      chosen !== 'auto' ? 'set by hand' : engineTtl ? 'detected: reported by Claude Code' : seen ? `detected: observed from traffic (${base.source} said ${base.ttl})` : `detected: ${base.source}`,
     view: viewOf(list, ttl, now, await read($, compactedAt)),
     list,
     warm: await read($, warmUntil),
@@ -140,8 +143,11 @@ async function readSettingTtl($: EngineInterface): Promise<unknown> {
 }
 
 async function refreshAccount($: EngineInterface, option: unknown) {
-  account = accountOf((await $.session.usage().catch(() => undefined))?.rateLimits ?? [])
+  const usage = await $.session.usage().catch(() => undefined)
+  account = accountOf(usage?.rateLimits ?? [])
   base = decideTtl(option, env, setting, account)
+  // a lifetime pinned in the mod's options wins over the reported one
+  engineTtl = option === '5m' || option === '1h' ? undefined : usage?.promptCache?.ttl
 }
 
 async function ping($: EngineInterface) {
@@ -401,9 +407,11 @@ export const register: Register = (on, options) => {
       const { view } = await snapshot($)
       const last = view.last?.startedAt ?? 0
       // Asked once per cold cache: a no leaves the message in the box, and
-      // sending it again is the yes.
+      // sending it again is the yes. Claude Code's own word that the cache is
+      // warm beats the clock here.
       const isDue = view.kind === 'cold' && view.tokens >= guardMin && askedFor !== last
-      if (isDue && view.cost) {
+      const isWarm = isDue && (await $.session.usage().catch(() => undefined))?.promptCache?.isWarm === true
+      if (isDue && !isWarm && view.cost) {
         askedFor = last
         const t = STRINGS[lang()]
         const weight = weightOf(view)

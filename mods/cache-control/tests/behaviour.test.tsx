@@ -368,3 +368,13 @@ test('a cache that goes cold again after new requests is asked about again', asy
   await clock.advance(61 * MIN)
   expect((await send($)).drop).toBeDefined()
 })
+
+test('it does not ask when Claude Code says the cache is warm, and shows the lifetime it reports', async ($, on) => {
+  const now = T0 + 10 * MIN
+  const promptCache = { isWarm: true, expiresAt: now + 50 * MIN, ttl: '1h' }
+  // no plan limits: by the account alone it would be a 5 minute cache
+  base(on, now, [big(T0)], true, [], { promptCache })
+  await start($)
+  expect((await $.command.run(run('status'))).text).toContain('1h cache (detected: reported by Claude Code)')
+  expect((await send($)).text).toBe('ok')
+})
