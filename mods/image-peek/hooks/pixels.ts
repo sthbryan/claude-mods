@@ -50,56 +50,106 @@ export function fit(size: Size, max: Cells, cell = 2): Cells {
   }
 }
 
-/** Quadrant blocks by which quarters they fill: 1 top left, 2 top right, 4 bottom left, 8 bottom right. */
-const QUADRANTS = ' ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█'
-/** A Raster paints at most this many color pairs at once, its neighbours' included. */
+/** Samples a side in a cell: as fine as the thinnest block. */
+const FINE = 8
+/** Blocks the terminal draws edge to edge, and the samples each one fills. Swapped colors give the rest. */
+const BLOCKS: { code: number; filled: number[] }[] = [
+  ...[...'▘▝▀▖▌▞▛'].map((char, i) => block(char, (x, y) => (((i + 1) >> ((y >> 2) * 2 + (x >> 2))) & 1) === 1)),
+  ...[...'▁▂▃▅▆▇'].map(char => block(char, (_, y) => y >= FINE - (char.charCodeAt(0) - 0x2580))),
+  ...[...'▏▎▍▋▊▉'].map(char => block(char, x => x < 0x2590 - char.charCodeAt(0))),
+]
+function block(char: string, isFilled: (x: number, y: number) => boolean) {
+  const filled = []
+  for (let i = 0; i < FINE * FINE; i++) if (isFilled(i % FINE, Math.floor(i / FINE))) filled.push(i)
+  return { code: char.charCodeAt(0), filled }
+}
+/** The terminal paints 1024 color pairs at once, those of everything else on screen included. */
 const PAIRS = 900
 
-/** A Raster's `cells`: each cell holds 2x2 averaged pixels, drawn as a quadrant block in two colors. */
-export function rasterCells(px: Pixels, { columns, rows }: Cells): string {
-  const quads = shrink(px, columns * 2, rows * 2)
+/** A Raster's `cells`: each cell takes the block and the two colors that come closest to its pixels. */
+export function rasterCells(px: Pixels, { columns, rows }: Cells, pairs = PAIRS): string {
+  const wide = columns * FINE
+  const fine = shrink(px, wide, rows * FINE)
   const count = columns * rows
-  const mask = new Uint8Array(count)
+  const words = new Uint32Array(count * 3)
   const inks = new Float32Array(count * 6)
+  const cell = new Float32Array(FINE * FINE * 3)
   for (let i = 0; i < count; i++) {
-    const top = (Math.floor(i / columns) * columns * 4 + (i % columns) * 2) * 3
-    const at = [top, top + 3, top + columns * 6, top + columns * 6 + 3]
-    const light = at.map(a => quads[a]! * 0.3 + quads[a + 1]! * 0.59 + quads[a + 2]! * 0.11)
-    const middle = (Math.max(...light) + Math.min(...light)) / 2
-    const sums = [0, 0, 0, 0, 0, 0]
-    let filled = 0
-    at.forEach((a, q) => {
-      const isInk = light[q]! > middle
-      if (isInk) {
-        mask[i]! |= 1 << q
-        filled++
+    const start = (Math.floor(i / columns) * wide * FINE + (i % columns) * FINE) * 3
+    let [r, g, b] = [0, 0, 0]
+    for (let s = 0; s < FINE * FINE; s++) {
+      const from = start + (Math.floor(s / FINE) * wide + (s % FINE)) * 3
+      r += cell[s * 3] = fine[from]!
+      g += cell[s * 3 + 1] = fine[from + 1]!
+      b += cell[s * 3 + 2] = fine[from + 2]!
+    }
+    const all = FINE * FINE
+    // The least squared error is the largest sum of each side's total squared over its size.
+    let best = (r * r + g * g + b * b) / all + 1
+    words[i * 3] = 0x20
+    inks.set([r / all, g / all, b / all, r / all, g / all, b / all], i * 6)
+    for (const { code, filled } of BLOCKS) {
+      let [fr, fg, fb] = [0, 0, 0]
+      for (const s of filled) {
+        fr += cell[s * 3]!
+        fg += cell[s * 3 + 1]!
+        fb += cell[s * 3 + 2]!
       }
-      for (let c = 0; c < 3; c++) sums[(isInk ? 0 : 3) + c]! += quads[a + c]!
-    })
-    for (let c = 0; c < 3; c++) {
-      const back = sums[3 + c]! / (4 - filled)
-      inks[i * 6 + 3 + c] = back
-      inks[i * 6 + c] = filled === 0 ? back : sums[c]! / filled
+      const [n, rest] = [filled.length, all - filled.length]
+      const score = (fr * fr + fg * fg + fb * fb) / n + ((r - fr) ** 2 + (g - fg) ** 2 + (b - fb) ** 2) / rest
+      if (score <= best) continue
+      best = score
+      words[i * 3] = code
+      inks.set([fr / n, fg / n, fb / n, (r - fr) / rest, (g - fg) / rest, (b - fb) / rest], i * 6)
     }
   }
-  const words = new Uint32Array(count * 3)
-  // Coarser colors until the pairs fit: past the limit the terminal picks worse ones by itself.
-  for (const step of [1, 4, 8, 12, 16, 24, 32, 48]) {
-    const pairs = new Set<string>()
-    const color = (at: number) => {
-      let out = 0
-      for (let c = 0; c < 3; c++) out = (out << 8) | Math.min(255, Math.round(inks[at + c]! / step) * step)
-      return out
+  for (const group of groupsOf(inks, count, pairs)) {
+    const mean = [0, 0, 0, 0, 0, 0].map((_, c) => {
+      let sum = 0
+      for (const i of group) sum += inks[i * 6 + c]!
+      return Math.min(255, Math.round(sum / group.length))
+    })
+    const front = (mean[0]! << 16) | (mean[1]! << 8) | mean[2]!
+    const back = (mean[3]! << 16) | (mean[4]! << 8) | mean[5]!
+    for (const i of group) {
+      words[i * 3 + 1] = front
+      words[i * 3 + 2] = back
     }
-    for (let i = 0; i < count; i++) {
-      words[i * 3] = QUADRANTS.charCodeAt(mask[i]!)
-      words[i * 3 + 1] = color(i * 6)
-      words[i * 3 + 2] = color(i * 6 + 3)
-      pairs.add(`${words[i * 3 + 1]} ${words[i * 3 + 2]}`)
-    }
-    if (pairs.size <= PAIRS) break
   }
   return toBase64(new Uint8Array(words.buffer))
+}
+
+/** The cells in at most `most` groups of near color pairs: the widest group is halved until they are enough. */
+function groupsOf(inks: Float32Array, count: number, most: number): number[][] {
+  const measured = (cells: number[]) => {
+    let [axis, spread] = [0, 0]
+    for (let c = 0; c < 6; c++) {
+      let [sum, squares] = [0, 0]
+      for (const i of cells) {
+        const v = inks[i * 6 + c]!
+        sum += v
+        squares += v * v
+      }
+      const own = squares - (sum * sum) / cells.length
+      if (own > spread) [axis, spread] = [c, own]
+    }
+    return { cells, axis, spread }
+  }
+  const groups = [measured(Array.from({ length: count }, (_, i) => i))]
+  while (groups.length < most) {
+    let widest = 0
+    for (let g = 1; g < groups.length; g++) if (groups[g]!.spread > groups[widest]!.spread) widest = g
+    const { cells, axis, spread } = groups[widest]!
+    if (spread < 1) break
+    let middle = 0
+    for (const i of cells) middle += inks[i * 6 + axis]! / cells.length
+    const low = cells.filter(i => inks[i * 6 + axis]! <= middle)
+    const high = cells.filter(i => inks[i * 6 + axis]! > middle)
+    if (low.length === 0 || high.length === 0) break
+    groups[widest] = measured(low)
+    groups.push(measured(high))
+  }
+  return groups.map(g => g.cells)
 }
 
 /** Averages the picture down (or repeats it up) to `width` x `height` RGB values. */

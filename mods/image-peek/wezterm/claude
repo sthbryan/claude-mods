@@ -1,0 +1,154 @@
+#!/usr/bin/perl
+# WezTerm draws iTerm2's inline pictures, but Claude Code sends them only to a terminal that says
+# it is iTerm2. This starts `claude` with its arguments and passes everything through, except:
+#
+#   - WezTerm's answer to "which terminal are you?" reads iTerm2;
+#   - the marks Claude Code writes under a picture, which WezTerm would show, are taken out.
+#
+# In any other terminal, or without one (`claude -p`, a pipe), it changes nothing.
+use strict;
+use warnings;
+use Encode ();
+use Errno qw(EAGAIN EINTR);
+use IO::Pty;
+use POSIX qw(WNOHANG WUNTRACED WIFEXITED WEXITSTATUS WTERMSIG :termios_h);
+
+my @claude = ($ENV{IMAGE_PEEK_CLAUDE} || 'claude', @ARGV);
+if (!-t STDIN || !-t STDOUT) {
+    exec { $claude[0] } @claude or die "$claude[0]: $!\n";
+}
+
+my $pty = IO::Pty->new or die "no terminal to give: $!\n";
+my $child = fork // die "fork: $!\n";
+if ($child == 0) {
+    $pty->make_slave_controlling_terminal;
+    my $own = $pty->slave;
+    $own->clone_winsize_from(\*STDIN);
+    my $mode = POSIX::Termios->new;
+    $mode->getattr(0);
+    $mode->setattr(fileno($own), TCSANOW);
+    POSIX::dup2(fileno($own), $_) for 0 .. 2;
+    close $own;
+    close $pty;
+    exec { $claude[0] } @claude or do { print STDERR "$claude[0]: $!\n"; POSIX::_exit(127) };
+}
+$pty->close_slave;
+
+my $saved = POSIX::Termios->new;
+$saved->getattr(0);
+sub raw {
+    my $mode = POSIX::Termios->new;
+    $mode->getattr(0);
+    $mode->setiflag(0);
+    $mode->setoflag($mode->getoflag & ~OPOST);
+    $mode->setlflag($mode->getlflag & ~(ECHO | ECHONL | ICANON | ISIG | IEXTEN));
+    $mode->setcflag(($mode->getcflag & ~(CSIZE | PARENB)) | CS8);
+    $mode->setcc(VMIN, 1);
+    $mode->setcc(VTIME, 0);
+    $mode->setattr(0, TCSANOW);
+}
+sub restore { $saved->setattr(0, TCSANOW) }
+
+my $resized = 0;
+$SIG{WINCH} = sub { $resized = 1 };
+$SIG{PIPE} = 'IGNORE';
+for my $name (qw(HUP TERM INT QUIT)) {
+    $SIG{$name} = sub { kill $name, $child };
+}
+
+sub send_all {
+    my ($to, $bytes) = @_;
+    my $at = 0;
+    while ($at < length $bytes) {
+        my $sent = syswrite $to, $bytes, length($bytes) - $at, $at;
+        if (defined $sent) { $at += $sent }
+        elsif ($! == EAGAIN) { select undef, undef, undef, 0.005 }
+        elsif ($! != EINTR) { return 0 }
+    }
+    return 1;
+}
+
+my $is_wezterm = 0;
+my ($typed, $drawn) = ('', '');
+
+# What can go on now; the start of something still arriving stays for the next read.
+sub from_terminal {
+    my ($all) = @_;
+    $is_wezterm = 1 if $typed =~ s/\eP>\|WezTerm[^\e]*\e\\/\eP>|iTerm2 3.6.0\e\\/g;
+    my $rest = !$all && $typed =~ s/(\eP>\|[^\e]*\e?)\z// ? $1 : '';
+    (my $out, $typed) = ($typed, $rest);
+    return $out;
+}
+# Each cell under a picture is a blank braille pattern with marks on it that say which part it holds.
+my $BLANK = "\xE2\xA0\x80";
+sub unmarked {
+    my ($bytes) = @_;
+    my $text = Encode::decode('UTF-8', $bytes, Encode::FB_QUIET);
+    $text =~ s/\x{2800}\p{M}+/ /g;
+    return Encode::encode('UTF-8', $text) . $bytes;
+}
+sub from_claude {
+    my ($all) = @_;
+    my $rest = '';
+    if ($is_wezterm) {
+        $rest = $1 if !$all && $drawn =~ s/(\xE2\xA0?|${BLANK}(?:(?!${BLANK})[\x80-\xFF])*|\e(?:\](?:1(?:3(?:3(?:7(?:;[^:\a\e]{0,200})?)?)?)?)?)?)\z//;
+        $drawn =~ s/(${BLANK}[\x80-\xFF]*)/unmarked($1)/ge;
+        $drawn =~ s/(\e\]1337;File=[^:\a\e]*preserveAspectRatio=)1/${1}0/g;
+    }
+    (my $out, $drawn) = ($drawn, $rest);
+    return $out;
+}
+
+raw();
+my $status;
+while (1) {
+    if ($resized) {
+        $resized = 0;
+        $pty->clone_winsize_from(\*STDIN);
+        kill 'WINCH', $child;
+    }
+    my $gone = waitpid $child, WNOHANG | WUNTRACED;
+    # macOS's perl gives a stop the status of a clean exit; only a stopped one is still there.
+    if ($gone == $child && $? == 0 && kill 0, $child) {
+        # Ctrl+Z: Claude Code stopped itself, so this stops too, and both go on with `fg`.
+        restore();
+        kill 'STOP', $$;
+        raw();
+        $resized = 1;
+        kill 'CONT', -$child;
+        kill 'CONT', $child;
+        next;
+    }
+    $status = $? if $gone == $child;
+
+    my $ready = '';
+    vec($ready, 0, 1) = 1 if !defined $status;
+    vec($ready, fileno($pty), 1) = 1;
+    my $wait = defined $status ? 0 : length($typed) || length($drawn) ? 0.03 : 0.5;
+    my $found = select $ready, undef, undef, $wait;
+    if ($found <= 0) {
+        next if $found < 0 && $! == EINTR;
+        # Nothing followed: what was held back is all there is.
+        send_all($pty, from_terminal(1)) if length $typed;
+        send_all(\*STDOUT, from_claude(1)) if length $drawn;
+        last if defined $status;
+        next;
+    }
+    if (vec $ready, fileno($pty), 1) {
+        my $read = sysread $pty, $drawn, 65536, length $drawn;
+        if ($read) { send_all(\*STDOUT, from_claude(0)) or last }
+        elsif (defined $read || $! != EINTR) {
+            send_all(\*STDOUT, from_claude(1));
+            if (!defined $status) { waitpid $child, 0; $status = $? }
+            last;
+        }
+    }
+    if (vec $ready, 0, 1) {
+        my $read = sysread STDIN, $typed, 65536, length $typed;
+        if ($read) { send_all($pty, from_terminal(0)) }
+        elsif (defined $read) { kill 'HUP', $child; waitpid $child, 0; $status = $?; last }
+    }
+}
+restore();
+if (!defined $status) { kill 'HUP', $child; waitpid $child, 0; $status = $? }
+exit(WIFEXITED($status) ? WEXITSTATUS($status) : 128 + WTERMSIG($status));
