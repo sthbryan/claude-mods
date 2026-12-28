@@ -44,9 +44,11 @@ function withoutSkills(text: string, off: Set<string>): string {
   let isDropping = false
   for (const line of lines) {
     // A plugin's skill is `plugin:skill`: the name runs to the first colon that's followed by a space.
-    const m = /^- (\S+?):(?:\s|$)/.exec(line)
-    if (m) isDropping = off.has(m[1] ?? '')
-    else if (/^\S/.test(line)) isDropping = false
+    // One shown under another name is `- shown (name): …`. A description can run
+    // over several lines, so only the next entry or a blank line ends one.
+    const m = /^- (\S+?)(?: \(([^)]+)\))?:(?:\s|$)/.exec(line)
+    if (m) isDropping = off.has(m[1] ?? '') || off.has(m[2] ?? '')
+    else if (/^- |^\s*$/.test(line)) isDropping = false
     if (!isDropping) out.push(line)
   }
   return out.join('\n')

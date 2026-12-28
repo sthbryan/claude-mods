@@ -110,9 +110,9 @@ test('a skill turned off leaves the listing, the Skill tool and its own prompt',
   expect((await $.tool.call({ tool: 'Skill', skill: 'animate' } as never)).deny).toBeUndefined()
   expect((await $.skill.prompt({ skill: 'commit', text: 'x' } as never)).text).toContain('turned off')
 
-  const listing = '- animate: Build an animation\n- commit: Commits the changes\n  in small steps\nTail line'
+  const listing = '- animate: Build an animation\n- commit: Commits the changes\nTRIGGER: at column one\n  in small steps\n- ship-local (ship): Ships\n\nTail line'
   const shown = await $.prompt.attachment({ type: 'skill_listing', text: listing, origin: { kind: 'engine' } } as never)
-  expect(shown.text).toBe('- animate: Build an animation\nTail line')
+  expect(shown.text).toBe('- animate: Build an animation\n- ship-local (ship): Ships\n\nTail line')
 
   await $.command.run(run('on commit'))
   expect((await $.tool.call({ tool: 'Skill', skill: 'commit' } as never)).deny).toBeUndefined()
