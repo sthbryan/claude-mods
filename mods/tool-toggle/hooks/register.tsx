@@ -81,6 +81,17 @@ const textOf = (ran: { text?: string; result?: unknown }): string => {
   return content?.map(c => c.text ?? '').join('') ?? ''
 }
 
+const strings = (v: unknown): string[] | null => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : null)
+
+async function load($: EngineInterface) {
+  const kept = strings(await $.store.get(STORE_KEY))
+  if (kept) await update($, disabled, () => kept)
+}
+
+/**
+ * Changes what is blocked, on top of what is stored now: another open session
+ * may have blocked something since this one read it.
+ */
 const save = async ($: EngineInterface, fn: (off: string[]) => string[]) => {
   await update($, disabled, off => [...new Set(fn(off))].sort())
   await $.store.set(STORE_KEY, await read($, disabled))
@@ -192,10 +203,7 @@ const SECTIONS: { key: Section; title: string }[] = [
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    const stored = await $.store.get(STORE_KEY)
-    if (Array.isArray(stored)) {
-      await update($, disabled, () => stored.filter((x): x is string => typeof x === 'string'))
-    }
+    await load($)
     await $.command.register({
       name: 'tools',
       description: 'Turn connectors, MCP servers and tools on or off',
@@ -204,6 +212,16 @@ export const register: Register = on => {
     const ran = await next(e)
     void refresh($)
     return ran
+  })
+
+  // Claude Code empties the mod's state when /clear or /resume swaps the
+  // conversation, with no session.start: without this, everything blocked
+  // would work again.
+  on('session.load', async ($, e, next) => {
+    const r = await next(e)
+    await load($)
+    void refresh($)
+    return r
   })
 
   on('turn.complete', async ($, e, next) => {

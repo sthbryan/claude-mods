@@ -216,3 +216,26 @@ test('the pane offers Off here and Off everywhere for a connector', async ($, on
   expect(sets).toEqual([{ connector: G, enabled: false }])
   await ui.unmount()
 })
+
+test('what is blocked stays blocked after /clear and /resume, which empty the mod\'s state', async ($, on) => {
+  engine(on, [])
+  let isEmptied = false
+  on('state.get', (_, e, next) => (isEmptied && e.key === 'disabled' ? ({ value: { value: undefined, version: 0 } } as never) : next(e)))
+  on('state.set', (_, e, next) => {
+    if (e.key === 'disabled') isEmptied = false
+    return next(e)
+  })
+  // Only the engine can answer with a new session's id, so this one refuses the swap.
+  on('session.load', () => {
+    isEmptied = true
+    return { skip: 'test' }
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await settle()
+  await $.command.run(run('off Bash'))
+  for (const swap of [{}, { id: 'other' }]) {
+    await $.session.load(swap)
+    expect((await $.tool.call({ tool: 'Bash', command: 'ls' })).deny).toContain('tool-toggle')
+  }
+  await settle()
+})
