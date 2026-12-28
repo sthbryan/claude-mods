@@ -105,12 +105,13 @@ test('after a reload, the stored readings show until the next reply, unless thei
 const H = 3_600_000
 const iso = (ms: number) => new Date(ms).toISOString()
 
-test('mergeReadings: the higher reading wins for the same window and reset', () => {
+test('mergeReadings: the newest reading wins, higher or not; of two at once, the higher', () => {
   const r = iso(NOW + 2 * H)
   const out = mergeReadings(
     [
+      { at: NOW - 1000, list: [{ kind: 'five_hour', percentUsed: 53.6, resetsAt: r }] },
       { at: NOW - 1000, list: [{ kind: 'five_hour', percentUsed: 40, resetsAt: r }] },
-      { at: NOW - 5000, list: [{ kind: 'five_hour', percentUsed: 53.6, resetsAt: r }] },
+      { at: NOW - 5000, list: [{ kind: 'five_hour', percentUsed: 65, resetsAt: r }] },
     ],
     NOW,
   )
@@ -220,4 +221,42 @@ test('the band is light: label, bar, percent, time; a narrow terminal drops the 
   expect(await band.find({ type: 'Svg' })).toBeDefined()
   await band.press({ key: 'open:five_hour' })
   await band.unmount()
+})
+
+test('an idle session keeps the date of its figures, so its old ones never win', async ($, on) => {
+  const r = iso(NOW + 48 * H)
+  const kept: Record<string, unknown> = {}
+  sharedStore(on, kept, 'idle')
+  const clock = mock.clock(on, { now: NOW })
+  on('session.usage', () => ({ value: { startedAt: NOW, context: { window: 1_000_000 }, rateLimits: [{ kind: 'seven_day', percentUsed: 65, resetsAt: r }] } }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  await clock.advance(60_000)
+  kept['reading:busy'] = { at: NOW + 60_000, list: [{ kind: 'seven_day', percentUsed: 21, resetsAt: r }] }
+  await clock.advance(120_000)
+  expect((kept['reading:idle'] as { at: number }).at).toBe(NOW)
+  const band = await $.ui.mount(BAND)
+  const drawn = JSON.stringify(await band.drawn())
+  expect(drawn).toContain('21%')
+  expect(drawn).not.toContain('65%')
+  await band.unmount()
+})
+
+test('readings that a newer one replaced are deleted, the one on screen and the recent ones stay', async ($, on) => {
+  const list = (percentUsed: number) => [{ kind: 'seven_day', percentUsed, resetsAt: iso(NOW + 48 * H) }]
+  const kept: Record<string, unknown> = {
+    'reading:old': { at: NOW - 5 * H, list: list(65) },
+    'reading:shown': { at: NOW - H, list: list(21) },
+  }
+  sharedStore(on, kept, 'me')
+  const clock = mock.clock(on, { now: NOW })
+  on('session.usage', () => ({ value: { startedAt: NOW, context: { window: 1_000_000 }, rateLimits: [] } }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  expect(Object.keys(kept).filter(k => k.startsWith('reading:'))).toEqual(['reading:shown'])
+  kept['reading:recent'] = { at: NOW - 2000, list: list(20) }
+  kept['reading:newest'] = { at: NOW - 1000, list: list(22) }
+  await clock.advance(30_000)
+  expect(kept['reading:recent']).toBeDefined()
+  expect(kept['reading:shown']).toBeUndefined()
 })
