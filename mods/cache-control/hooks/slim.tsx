@@ -4,7 +4,8 @@
  * it as an SVG; the terminal, which draws no SVG, gets the same idea in
  * box-drawing characters: `━━━━┃━━━━━`.
  *
- * Shared by usage-bar and cache-control; keep the two copies the same.
+ * A mod can't import from another, so usage-bar, cache-control, context-meter
+ * and mod-manager each carry a copy; CI checks that they stay the same.
  */
 import type { EngineInterface, RenderInput } from 'claude-code'
 
