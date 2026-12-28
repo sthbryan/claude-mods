@@ -5,7 +5,7 @@ Turn claude.ai connectors, MCP servers, single tools and skills on and off, from
 ## Install
 
 ```bash
-claude plugin marketplace add Zovaris/claude-mods
+claude plugin marketplace add sthbryan/claude-mods
 ```
 
 ```bash

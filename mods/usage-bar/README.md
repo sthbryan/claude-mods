@@ -5,7 +5,7 @@ Your plan's usage windows above the prompt, with where an even pace would be and
 ## Install
 
 ```bash
-claude plugin marketplace add Zovaris/claude-mods
+claude plugin marketplace add sthbryan/claude-mods
 ```
 
 ```bash

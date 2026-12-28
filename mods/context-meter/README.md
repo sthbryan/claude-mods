@@ -5,7 +5,7 @@ What fills your context window, and an auto-compact of your own: your threshold,
 ## Install
 
 ```bash
-claude plugin marketplace add Zovaris/claude-mods
+claude plugin marketplace add sthbryan/claude-mods
 ```
 
 ```bash
