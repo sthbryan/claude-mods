@@ -33,6 +33,12 @@ test('a cold send of 200k on Opus 5.5 with a 1h cache', () => {
   expect(sendCost('some-other-model', 1000, '1h')).toBeNull()
 })
 
+test('the 5.6 models carry their own prices', () => {
+  expect(sendCost('claude-opus-5-6', 1_000_000, '1h')).toEqual({ cold: 8, warm: 0.2 })
+  expect(sendCost('claude-sonnet-5-6', 1_000_000, '1h')).toEqual({ cold: 4, warm: 0.1 })
+  expect(sendCost('claude-opus-5', 1_000_000, '1h')).toEqual({ cold: 10, warm: 0.5 })
+})
+
 test('miss causes', () => {
   const prev = big(T0)
   expect(missReason(prev, big(T0 + 60_000, { read: 0, write: 200_000 }), '1h')).toContain('prefix')
