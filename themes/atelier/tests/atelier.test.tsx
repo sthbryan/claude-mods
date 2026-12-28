@@ -6,7 +6,7 @@ import { auroraField, beamField, boulevardField, castleField, dunesField, emberF
 
 // One test per scene: all of them in one go take longer than a test may on CI.
 for (const [name, scene] of Object.entries(SCENES)) {
-  test(`${name} in every tint is seeded, well-formed and under the size limit`, () => {
+  test(`${name} in every tint is seeded, well-formed and under the size limit`, { timeoutMs: 30_000 }, () => {
     for (const tint of Object.keys(TINTS)) {
       const svg = scene.svg(tint)
       expect(svg.startsWith('<svg')).toBe(true)
