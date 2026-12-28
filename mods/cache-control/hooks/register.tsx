@@ -451,8 +451,12 @@ export const register: Register = (on, options) => {
         }
       }
     }
+    const wasBusy = isBusy
     isBusy = true
-    return next(e)
+    const r = await next(e)
+    // Refused further down: no turn starts, so none will complete.
+    if (r.drop !== undefined) isBusy = wasBusy
+    return r
   })
 
   on('turn.complete', async ($, e, next) => {

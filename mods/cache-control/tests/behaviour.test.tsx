@@ -403,6 +403,20 @@ test('/resume swaps the meter to the other session and the clock goes on', async
   expect(pings).toBe(1)
 })
 
+test('a message another plugin refuses does not leave keep-warm waiting for a turn', async ($, on) => {
+  const clock = base(on, T0 + MIN, [big(T0)], true, PLAN, { drop: 'no' })
+  let pings = 0
+  on('model.fork', () => {
+    pings++
+    return { value: { isAnswered: true, text: 'ok', usage: usage(200_000, 0) } } as never
+  })
+  await start($)
+  await $.command.run(run('warm 2h'))
+  expect((await send($)).drop).toBe('no')
+  await clock.advance(50 * MIN)
+  expect(pings).toBe(1)
+})
+
 test('a guard turned off stays off after /clear, which empties the mod\'s state', async ($, on) => {
   base(on, T0 + MIN, [], true, PLAN)
   let isEmptied = false
