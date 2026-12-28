@@ -31,7 +31,7 @@ Each folder has its own README with everything it does, its commands and options
 Add the marketplace once:
 
 ```bash
-claude plugin marketplace add Zovaris/claude-mods
+claude plugin marketplace add sthbryan/claude-mods
 ```
 
 Then install each one you want by name:
@@ -40,7 +40,7 @@ Then install each one you want by name:
 claude plugin install context-meter@claude-mods
 ```
 
-Inside a session, `/plugin install <name> --marketplace Zovaris/claude-mods` does both. In the desktop app: **+** › **Plugins** › **Add marketplace** with `Zovaris/claude-mods`, then **Add plugin**. Start with [mod-manager](mods/mod-manager) and `/mods` installs the rest from a pane.
+Inside a session, `/plugin install <name> --marketplace sthbryan/claude-mods` does both. In the desktop app: **+** › **Plugins** › **Add marketplace** with `sthbryan/claude-mods`, then **Add plugin**. Start with [mod-manager](mods/mod-manager) and `/mods` installs the rest from a pane.
 
 New installs load in the next session.
 

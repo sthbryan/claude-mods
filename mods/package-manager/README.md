@@ -7,7 +7,7 @@ No row, no pane: install it and it works.
 ## Install
 
 ```bash
-claude plugin marketplace add Zovaris/claude-mods
+claude plugin marketplace add sthbryan/claude-mods
 ```
 
 ```bash

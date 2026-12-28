@@ -5,7 +5,7 @@ Quiet dot-dither looks for the Claude desktop and mobile apps, on Claude's own w
 ## Install
 
 ```bash
-claude plugin marketplace add Zovaris/claude-mods
+claude plugin marketplace add sthbryan/claude-mods
 ```
 
 ```bash

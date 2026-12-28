@@ -5,7 +5,7 @@
 ## Install
 
 ```bash
-claude plugin marketplace add Zovaris/claude-mods
+claude plugin marketplace add sthbryan/claude-mods
 ```
 
 ```bash

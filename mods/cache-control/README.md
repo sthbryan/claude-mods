@@ -5,7 +5,7 @@ A prompt-cache meter for Claude Code: what each request read from the cache, wha
 ## Install
 
 ```bash
-claude plugin marketplace add Zovaris/claude-mods
+claude plugin marketplace add sthbryan/claude-mods
 ```
 
 ```bash
