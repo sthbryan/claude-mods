@@ -93,8 +93,9 @@ async function load($: EngineInterface) {
  * may have blocked something since this one read it.
  */
 const save = async ($: EngineInterface, fn: (off: string[]) => string[]) => {
-  await update($, disabled, off => [...new Set(fn(off))].sort())
-  await $.store.set(STORE_KEY, await read($, disabled))
+  const next = [...new Set(fn(strings(await $.store.get(STORE_KEY)) ?? []))].sort()
+  await update($, disabled, () => next)
+  await $.store.set(STORE_KEY, next)
 }
 
 const refresh = async ($: EngineInterface) => {

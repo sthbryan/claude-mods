@@ -217,6 +217,30 @@ test('the pane offers Off here and Off everywhere for a connector', async ($, on
   await ui.unmount()
 })
 
+// ---- the terminal, where no connector status is reported ------------------------
+
+const terminal = (on: On) => {
+  on('command.register', () => ({ value: { command: 'tools' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('tool.list', () => ({ value: [{ name: 'mcp__claude_ai_Gmail__send', description: 'send', mcp: true }, { name: 'mcp__linear__list', description: 'list', mcp: true }] }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('tool.call', () => ({ result: {} }))
+}
+
+test('a block made by another open session is kept when this one makes its own', async ($, on) => {
+  const box = { value: ['Bash'] as unknown }
+  on('store.get', () => ({ value: box.value }) as never)
+  on('store.set', (_, e) => {
+    box.value = e.value
+    return { value: undefined } as never
+  })
+  terminal(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  box.value = ['Bash', 'WebFetch']
+  await $.command.run(run('off linear'))
+  expect(box.value).toEqual(['Bash', 'WebFetch', 'mcp:linear'])
+})
+
 test('what is blocked stays blocked after /clear and /resume, which empty the mod\'s state', async ($, on) => {
   engine(on, [])
   let isEmptied = false
