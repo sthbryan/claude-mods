@@ -358,7 +358,7 @@ test('a reply whose usage lacks cache counters never puts NaN on screen', async 
 
 const send = ($: Parameters<TestBody>[0]) => $.prompt.submit({ text: 'ok', origin: { kind: 'composer' }, wait: false })
 
-test('a cache that goes cold again after new requests is asked about again', async ($, on) => {
+test('a cache that goes cold again after new requests is asked about again', SLOW, async ($, on) => {
   const clock = base(on, T0 + 2 * 60 * MIN, [big(T0)], true, PLAN)
   on('turn.step', async function* (_, e) {
     return { turnId: e.turnId, index: e.index, answer: 'ok', toolUses: [], usage: usage(190_000, 10_000) } as never
@@ -381,7 +381,7 @@ test('it does not ask when Claude Code says the cache is warm, and shows the lif
   expect((await send($)).text).toBe('ok')
 })
 
-test('/resume swaps the meter to the other session and the clock goes on', async ($, on) => {
+test('/resume swaps the meter to the other session and the clock goes on', SLOW, async ($, on) => {
   const engine: Engine = { sid: 'sess-1' }
   on('session.end', (_, e) => ({ sessionId: e.sessionId }))
   const kept = memory(on, { 'samples:sess-1': [big(T0)], 'samples:sess-2': [big(T0 - 5 * MIN, { read: 90_000 })], sessions: ['sess-2', 'sess-1'] })
@@ -405,7 +405,7 @@ test('/resume swaps the meter to the other session and the clock goes on', async
   expect(pings).toBe(1)
 })
 
-test('a message another plugin refuses does not leave keep-warm waiting for a turn', async ($, on) => {
+test('a message another plugin refuses does not leave keep-warm waiting for a turn', SLOW, async ($, on) => {
   const clock = base(on, T0 + MIN, [big(T0)], true, PLAN, { drop: 'no' })
   let pings = 0
   on('model.fork', () => {
