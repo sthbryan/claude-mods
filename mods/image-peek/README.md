@@ -26,6 +26,18 @@ In the classic renderer (`/tui default`) there's no pointer, so pictures in the 
 
 The mod asks the terminal whether it can draw pictures, so it works over SSH too. Where Claude Code draws them (kitty, Ghostty, and iTerm2 3.5 or later in fullscreen) you get the real picture. Everywhere else you get colored blocks: enough to tell which screenshot it is, not to read small text.
 
+### Real pictures in WezTerm
+
+WezTerm can draw iTerm2's pictures, but Claude Code doesn't send them to it. [`wezterm/claude`](wezterm/claude) starts Claude Code so that it does. Add this to `~/.zshrc` on the Mac Claude Code runs on, which over SSH is the other one:
+
+```bash
+alias claude="$HOME/.claude/plugins/marketplaces/claude-mods/mods/image-peek/wezterm/claude"
+```
+
+It passes everything through between WezTerm and Claude Code. It only answers "iTerm2" when Claude Code asks which terminal this is, and takes out the marks that would show around a picture. In other terminals, and with `claude -p`, it changes nothing. Inside tmux you still get blocks.
+
+`CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1` doesn't help: it sends kitty's pictures, which WezTerm draws in the wrong place.
+
 ## Pasting over SSH
 
 Ctrl+V pastes from the clipboard of the computer Claude Code runs on. Over SSH that isn't the one in front of you, which is how an old screenshot gets pasted.
