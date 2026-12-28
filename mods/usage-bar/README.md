@@ -29,7 +29,7 @@ Each window your plan reports: `5h`, `Week`, and a model's own week when your pl
 
 ## The pane
 
-`/limits`, or **Details** on the row. For each window:
+`/limits`, or a window's label on the row. For each window:
 
 - when it started and when it resets;
 - where an even pace would be now, and how far over or under you are;

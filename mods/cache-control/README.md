@@ -18,7 +18,7 @@ Or from `/mods`, if you have [mod-manager](../../mods/mod-manager). It loads in 
 
 Kept light: a short bar of what the last request read, wrote and sent new, the hit rate in the color of its state, the time left, the state in a dim word and, while warm, what a cold send would weigh (`~40×`, or dollars on the API), or a few colored words when the cache asks for something (send soon, cold, missed). Press **Cache** to open the pane, which has the cost of a cold send and the rest. A narrow terminal drops the bar.
 
-The time left changes color as it runs out: plain over half its lifetime, amber under half, amber with ⚠ under a quarter, and red with ⚠ in the last minutes and once it has expired, when it shows how long ago.
+The time left changes color as it runs out: plain over half its lifetime, amber under half, with *send soon to keep it* under a quarter, and red in the last minutes. Once it has expired the row says *cold* and what the next send weighs.
 
 | State | Meaning |
 | --- | --- |
@@ -33,7 +33,7 @@ The time left changes color as it runs out: plain over half its lifetime, amber 
 
 ## The pane
 
-`/cache`, or **Details** on the row: time left, context size, hit rate, the cost of a cold send, what the cache saved, the last request, and a table of turns.
+`/cache`, or **Cache** on the row: time left, context size, hit rate, the cost of a cold send, what the cache saved, the last request, and a table of turns.
 
 ## Features
 

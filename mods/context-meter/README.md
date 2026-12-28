@@ -24,7 +24,7 @@ Press **Context** to open the pane. A narrow terminal drops the bar.
 
 ## The pane
 
-`/context-meter`, or **Details** on the row:
+`/context-meter`, or **Context** on the row:
 
 - the window used and what's free before auto-compact;
 - every category with its tokens and share;
