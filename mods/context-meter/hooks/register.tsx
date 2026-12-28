@@ -166,6 +166,8 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     const r = await next(e)
+    // A subagent finishing says nothing about the main conversation.
+    if (e.agentId) return r
     // Measure, then decide once the turn has let go of the session.
     void refresh($)
       .then(() => $.clock.after(1200, () => void decide($).catch(() => undefined)))
