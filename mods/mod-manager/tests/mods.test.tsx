@@ -43,6 +43,8 @@ const FILES: Record<string, unknown> = {
     },
   },
   [`${H}/.claude/settings.json`]: { enabledPlugins: { 'usage-bar@claude-mods': true, 'nebula@claude-mods': false, 'dunes@claude-mods': true } },
+  ['/code/app/.claude/settings.json']: { enabledPlugins: { 'usage-bar@claude-mods': false, 'nebula@claude-mods': false } },
+  ['/code/app/.claude/settings.local.json']: { enabledPlugins: { 'nebula@claude-mods': true } },
   [`${H}/.claude/plugins/known_marketplaces.json`]: { 'claude-mods': { installLocation: MK } },
   [`${MK}/.claude-plugin/marketplace.json`]: {
     plugins: [
@@ -64,8 +66,9 @@ const FILES: Record<string, unknown> = {
   [`${H}/cache/nebula/0.2.0/.claude-plugin/plugin.json`]: { version: '0.2.0', description: 'A space look' },
 }
 
-const engine = (on: On, ran: string[][], env: Record<string, string> = { HOME: H }, exitCode = 0) => {
+const engine = (on: On, ran: string[][], env: Record<string, string> = { HOME: H }, exitCode = 0, cwd = '/') => {
   mock.store(on)
+  on('session.cwd', () => ({ value: cwd }) as never)
   on('env.get', (_, e) => ({ value: env[e.name] }) as never)
   on('fs.read', (_, e) => {
     const f = FILES[e.path]
@@ -177,5 +180,17 @@ test('a failing claude command shows why and offers no reload', async ($, on) =>
   await ui.press({ key: 'update:usage-bar@claude-mods' })
   expect(JSON.stringify(await ui.drawn())).toContain('Failed: boom')
   expect(await ui.find({ key: 'reload' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test("the project's settings win over yours, and its local ones over both", async ($, on) => {
+  engine(on, [], { HOME: H }, 0, '/code/app')
+  await $.session.start({ cwd: '/code/app', surface: 'desktop', isInteractive: true })
+  await $.command.run({ command: 'mods', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const label = async (id: string) => JSON.stringify(await ui.find({ key: `switch:${id}@claude-mods` }))
+  expect(await label('usage-bar')).toContain('Enable')
+  expect(await label('nebula')).toContain('Disable')
+  expect(await label('dunes')).toContain('Disable')
   await ui.unmount()
 })

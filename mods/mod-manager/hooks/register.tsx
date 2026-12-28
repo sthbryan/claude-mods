@@ -71,7 +71,11 @@ async function findClaude($: EngineInterface): Promise<string | null> {
 
 async function refresh($: EngineInterface) {
   const installed = (await readJson<{ plugins?: Installed }>($, `${configDir}/plugins/installed_plugins.json`))?.plugins ?? {}
-  const enabled = (await readJson<{ enabledPlugins?: Record<string, boolean> }>($, `${configDir}/settings.json`))?.enabledPlugins ?? {}
+  // The project's settings win over yours, and its local ones over both.
+  const cwd = await $.session.cwd().catch(() => undefined)
+  const enabled: Record<string, boolean> = {}
+  for (const file of [`${configDir}/settings.json`, ...(cwd ? [`${cwd}/.claude/settings.json`, `${cwd}/.claude/settings.local.json`] : [])])
+    Object.assign(enabled, (await readJson<{ enabledPlugins?: Record<string, boolean> }>($, file))?.enabledPlugins)
   const markets = (await readJson<Record<string, { installLocation?: string }>>($, `${configDir}/plugins/known_marketplaces.json`)) ?? {}
 
   // What each marketplace offers: its catalog, and each plugin's own manifest there.
