@@ -25,6 +25,8 @@ const pictures = atom({ plugin: 'image-peek', key: 'pictures' } as const, null a
 const cellPixels = { plugin: 'engine', key: 'cellPixels' } as const
 
 const THUMB_ROWS = 9
+/** Blocks need more room to say as much. */
+const THUMB_BLOCK_ROWS = 14
 /** An unfolded picture at its largest. */
 const PEEK: Cells = { columns: 160, rows: 45 }
 /** The longest side of the PNG sent for a thumbnail, and for a preview. */
@@ -135,10 +137,10 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.surface !== 'terminal' || e.props.hasSurvey) return next(e)
     const list = await read($, draft)
-    const rows = Math.min(THUMB_ROWS, e.props.maxRows - 3)
-    if (list.length === 0 || rows < 2) return next(e)
+    if (list.length === 0 || e.props.maxRows < 5) return next(e)
     const { Box, Button, Image, Raster, Text } = $.ui.resolve(e)
     const [real, shape, now] = [await read($, pictures), await cellShape($), await $.clock.now()]
+    const rows = Math.min(real ? THUMB_ROWS : THUMB_BLOCK_ROWS, e.props.maxRows - 3)
     // The main screen has no cell beside the prompt to ask from.
     const isAsking = real === null && e.viewport?.isFullscreen === false
     if (isAsking) startProbe($, e.requestId)

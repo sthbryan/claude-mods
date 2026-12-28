@@ -9,7 +9,9 @@ import type { Pixels } from './pixels'
 type Held = { shot: Omit<Shot, 'n'>; pixels: Pixels; file: string; pngs: Map<number, string> }
 
 /** The newest pictures drawn; an older one is read again when it is needed. */
-const HELD = 40
+const HELD = 24
+/** The longest side kept to make blocks from: about six pixels to a column of the widest preview. */
+const PIXELS = 960
 const held = new Map<string, Held>()
 
 export const pixelsOf = (key: string): Pixels | undefined => held.get(key)?.pixels
@@ -46,7 +48,7 @@ async function hold($: EngineInterface, source: string): Promise<Omit<Shot, 'n'>
   await $.fs.copy(source, file)
   const bmp = `${file}.bmp`
   const [made, facts] = await Promise.all([
-    $.process.run(['/usr/bin/sips', '-s', 'format', 'bmp', '-Z', '480', file, '--out', bmp]),
+    $.process.run(['/usr/bin/sips', '-s', 'format', 'bmp', '-Z', String(PIXELS), file, '--out', bmp]),
     $.process.run(['/usr/bin/sips', '-g', 'pixelWidth', '-g', 'pixelHeight', file]),
   ])
   const pixels = made.exitCode === 0 ? parseBmp(fromBase64((await $.fs.read(bmp, { as: 'bytes' })).base64)) : null

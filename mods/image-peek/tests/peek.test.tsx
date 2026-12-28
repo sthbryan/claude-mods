@@ -56,6 +56,25 @@ test('a cell splits where the colors do', () => {
   expect([words[4], words[5]]).toEqual([0xff0000, 0x0000ff])
 })
 
+test('a thin line keeps its own block', () => {
+  // One cell, 8 pixels a side: the bottom row is red.
+  const rgb = new Uint8Array(8 * 8 * 3)
+  for (let x = 0; x < 8; x++) rgb[(7 * 8 + x) * 3] = 255
+  const cells = fromBase64(rasterCells({ width: 8, height: 8, rgb }, { columns: 1, rows: 1 }))
+  const words = new Uint32Array(cells.buffer, cells.byteOffset, 3)
+  expect([String.fromCharCode(words[0]!), words[1], words[2]]).toEqual(['▁', 0xff0000, 0])
+})
+
+test('more colors than the terminal takes become the nearest ones', () => {
+  const rgb = Uint8Array.from({ length: 64 * 64 * 3 }, (_, i) => (i * 7919) % 256)
+  const cells = fromBase64(rasterCells({ width: 64, height: 64, rgb }, { columns: 32, rows: 32 }, 50))
+  const words = new Uint32Array(cells.buffer, cells.byteOffset, 32 * 32 * 3)
+  const pairs = new Set<string>()
+  for (let i = 0; i < words.length; i += 3) pairs.add(`${words[i + 1]} ${words[i + 2]}`)
+  expect(pairs.size).toBeLessThanOrEqual(50)
+  expect(pairs.size).toBeGreaterThan(40)
+})
+
 test('how long ago', () => {
   expect([ago(5_000), ago(12 * 60_000), ago(3 * 3_600_000), ago(72 * 3_600_000)]).toEqual(['1 min', '12 min', '3 h', '3 d'])
 })
