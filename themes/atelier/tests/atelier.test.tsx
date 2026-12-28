@@ -4,8 +4,9 @@ import { PALETTES } from '../hooks/palettes'
 import { SCENES } from '../hooks/register'
 import { auroraField, beamField, boulevardField, castleField, dunesField, emberField, nebulaField, orbitField, tideField, TINTS, warriorField } from '../hooks/scenes'
 
-test('every scene in every tint is seeded, well-formed and under the size limit', () => {
-  for (const [name, scene] of Object.entries(SCENES)) {
+// One test per scene: all of them in one go take longer than a test may on CI.
+for (const [name, scene] of Object.entries(SCENES)) {
+  test(`${name} in every tint is seeded, well-formed and under the size limit`, { timeoutMs: 30_000 }, () => {
     for (const tint of Object.keys(TINTS)) {
       const svg = scene.svg(tint)
       expect(svg.startsWith('<svg')).toBe(true)
@@ -13,8 +14,8 @@ test('every scene in every tint is seeded, well-formed and under the size limit'
       expect(svg).toBe(scene.svg(tint))
       if (svg.length >= 131_072) throw new Error(`${name} in ${tint} is ${svg.length} bytes`)
     }
-  }
-})
+  })
+}
 
 test('every tint makes a palette Desktop paints', () => {
   for (const p of Object.values(PALETTES)) expect(p.problems.some(l => l.startsWith("Desktop won't paint"))).toBe(false)

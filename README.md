@@ -12,6 +12,7 @@ Mods and themes for [Claude Code](https://code.claude.com). Mods add features to
 | [context-meter](mods/context-meter) | What fills the context window, and an auto-compact of your own | `/context-meter` |
 | [mod-manager](mods/mod-manager) | Every mod, theme and plugin: on, off, update, install | `/mods` |
 | [package-manager](mods/package-manager) | Detects npm, pnpm, yarn or bun per project and runs that one | `/pm` |
+| [image-peek](mods/image-peek) | The images you paste: thumbnails, a preview on hover, a warning for old ones | — |
 
 ## Themes
 

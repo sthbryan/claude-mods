@@ -7,6 +7,8 @@ import type { Sample } from '../types'
 
 const T0 = 1_800_000_000_000
 const MIN = 60_000
+/** For a test that runs an hour of ticks, one a second: slow on CI. */
+const SLOW = { timeoutMs: 30_000 }
 const big = (startedAt: number, over: Partial<Sample> = {}): Sample => ({
   turnId: 't1',
   model: 'claude-opus-5-5',
@@ -150,7 +152,7 @@ test('the language you write needs a clear lead, and every language has its stri
 
 // ---- the engine ------------------------------------------------------------
 
-test('keep-warm pings just before the cache runs out, once, and the ping renews the clock', async ($, on) => {
+test('keep-warm pings just before the cache runs out, once, and the ping renews the clock', SLOW, async ($, on) => {
   const pings: string[] = []
   on('model.fork', (_, e) => {
     pings.push(e.prompt)
@@ -169,7 +171,7 @@ test('keep-warm pings just before the cache runs out, once, and the ping renews 
   expect((await $.command.run(run('status'))).text).toContain('Keeping warm')
 })
 
-test('a ping that finds the cache already cold stops keep-warm and says so', async ($, on) => {
+test('a ping that finds the cache already cold stops keep-warm and says so', SLOW, async ($, on) => {
   on('model.fork', () => ({ value: { isAnswered: true, usage: usage(0, 200_000) } }) as never)
   const clock = base(on, T0 + 1000, [big(T0)], true, PLAN)
   await start($)
@@ -178,7 +180,7 @@ test('a ping that finds the cache already cold stops keep-warm and says so', asy
   expect((await $.command.run(run('status'))).text).toContain('Keep-warm: off')
 })
 
-test('a busy API retries the ping a minute later', async ($, on) => {
+test('a busy API retries the ping a minute later', SLOW, async ($, on) => {
   let calls = 0
   on('model.fork', () => {
     calls += 1
@@ -195,7 +197,7 @@ test('a busy API retries the ping a minute later', async ($, on) => {
   expect(calls).toBe(2)
 })
 
-test('no ping goes out while a turn is running, and none after keep-warm is off', async ($, on) => {
+test('no ping goes out while a turn is running, and none after keep-warm is off', SLOW, async ($, on) => {
   let calls = 0
   on('model.fork', () => {
     calls += 1
@@ -277,7 +279,7 @@ test('/clear forgets what was measured, on disk too, so a reload does not bring 
   void clock
 })
 
-test('a store that fails does not take the meter down with it', async ($, on) => {
+test('a store that fails does not take the meter down with it', SLOW, async ($, on) => {
   let calls = 0
   on('model.fork', () => {
     calls += 1
@@ -296,7 +298,7 @@ test('a store that fails does not take the meter down with it', async ($, on) =>
   expect(calls).toBe(1) // the ticker still started
 })
 
-test('a hit after a gap the pings bridged does not prove a 1 hour cache', async ($, on) => {
+test('a hit after a gap the pings bridged does not prove a 1 hour cache', SLOW, async ($, on) => {
   let pings = 0
   on('model.fork', () => (pings++, { value: { isAnswered: true, usage: usage(200_000, 0) } }) as never)
   on('turn.step', async function* (_, e) {
@@ -315,7 +317,7 @@ test('a hit after a gap the pings bridged does not prove a 1 hour cache', async 
   expect(status).toContain('5m cache')
 })
 
-test('a subagent finishing mid-turn does not release the busy flag', async ($, on) => {
+test('a subagent finishing mid-turn does not release the busy flag', SLOW, async ($, on) => {
   let calls = 0
   on('model.fork', () => {
     calls += 1

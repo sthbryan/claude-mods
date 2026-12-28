@@ -1,0 +1,12 @@
+{
+  "name": "image-peek",
+  "version": "0.1.0",
+  "description": "See the images you paste: thumbnails above the prompt, a preview on hover in the conversation, and a warning when you paste an old one",
+  "license": "MIT",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "Zovaris"
+  },
+  "homepage": "https://github.com/sthbryan/claude-mods/tree/main/mods/image-peek",
+  "repository": "https://github.com/sthbryan/claude-mods"
+}

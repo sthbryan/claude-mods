@@ -77,6 +77,19 @@
       ]
     },
     {
+      "name": "image-peek",
+      "source": "./mods/image-peek",
+      "description": "See the images you paste, above the prompt and in the conversation, and get told when you paste an old one",
+      "category": "productivity",
+      "keywords": [
+        "mod",
+        "images",
+        "screenshots",
+        "preview",
+        "ssh"
+      ]
+    },
+    {
       "name": "atelier",
       "source": "./themes/atelier",
       "description": "Quiet dot-dither looks on Claude's warm grays: ten scenes in ten tints, light and dark",
