@@ -91,7 +91,7 @@ export const STRINGS: Record<Lang, Strings> = {
     send: w => (w.cold ? `Send anyway (~${w.cold})` : 'Send anyway'),
     hold: "Don't send",
     held: 'Not sent: the cache had expired. Send it again to go ahead, or /clear to start fresh for less.',
-    heldUnanswered: 'Not sent: the cache had expired and nobody confirmed.',
+    heldUnanswered: 'Not sent: the cache had expired and nobody confirmed. Send it again to go ahead.',
     expiring: a =>
       `⚠ The cache expires in ${a.left}. Any message renews it for free; after that, resending ${a.tokens} tokens ` +
       (a.weight.kind === 'api' ? `costs ~${a.weight.cold}.` : `uses ~${a.weight.times}× a warm send of your plan's limits${a.weight.cold ? ` (~${a.weight.cold} at API prices)` : ''}.`),
@@ -107,7 +107,7 @@ export const STRINGS: Record<Lang, Strings> = {
     send: w => (w.cold ? `Enviar igual (~${w.cold})` : 'Enviar igual'),
     hold: 'No enviar',
     held: 'No se envió: la caché había vencido. Vuelve a enviarlo para seguir, o usa /clear para empezar de cero por menos.',
-    heldUnanswered: 'No se envió: la caché había vencido y nadie lo confirmó.',
+    heldUnanswered: 'No se envió: la caché había vencido y nadie lo confirmó. Vuelve a enviarlo para seguir.',
     expiring: a =>
       `⚠ La caché vence en ${a.left}. Cualquier mensaje la renueva gratis; después, reenviar ${a.tokens} tokens ` +
       (a.weight.kind === 'api' ? `cuesta ~${a.weight.cold}.` : `gasta ~${a.weight.times} veces más de los límites de tu plan${a.weight.cold ? ` (~${a.weight.cold} a precio de API)` : ''}.`),
@@ -123,7 +123,7 @@ export const STRINGS: Record<Lang, Strings> = {
     send: w => (w.cold ? `Enviar mesmo assim (~${w.cold})` : 'Enviar mesmo assim'),
     hold: 'Não enviar',
     held: 'Não enviado: o cache tinha expirado. Envie de novo para seguir, ou use /clear para recomeçar por menos.',
-    heldUnanswered: 'Não enviado: o cache tinha expirado e ninguém confirmou.',
+    heldUnanswered: 'Não enviado: o cache tinha expirado e ninguém confirmou. Envie de novo para seguir.',
     expiring: a =>
       `⚠ O cache expira em ${a.left}. Qualquer mensagem o renova de graça; depois, reenviar ${a.tokens} tokens ` +
       (a.weight.kind === 'api' ? `custa ~${a.weight.cold}.` : `usa ~${a.weight.times} vezes mais dos limites do seu plano${a.weight.cold ? ` (~${a.weight.cold} a preço de API)` : ''}.`),
@@ -139,7 +139,7 @@ export const STRINGS: Record<Lang, Strings> = {
     send: w => (w.cold ? `Envoyer quand même (~${w.cold})` : 'Envoyer quand même'),
     hold: 'Ne pas envoyer',
     held: "Non envoyé : le cache avait expiré. Renvoyez-le pour continuer, ou faites /clear pour repartir à moindre coût.",
-    heldUnanswered: "Non envoyé : le cache avait expiré et personne n'a confirmé.",
+    heldUnanswered: "Non envoyé : le cache avait expiré et personne n'a confirmé. Renvoyez-le pour continuer.",
     expiring: a =>
       `⚠ Le cache expire dans ${a.left}. Tout message le renouvelle gratuitement ; ensuite, renvoyer ${a.tokens} tokens ` +
       (a.weight.kind === 'api' ? `coûte ~${a.weight.cold}.` : `consomme ~${a.weight.times} fois plus des limites de votre forfait${a.weight.cold ? ` (~${a.weight.cold} au prix de l'API)` : ''}.`),

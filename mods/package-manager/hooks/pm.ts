@@ -211,6 +211,8 @@ export type Rewrite = { command: string; changes: { from: string; to: string }[]
  * than downloading one (`pnpm dlx tsc`).
  */
 export function rewrite(command: string, d: Detected, isLocal: (bin: string) => boolean = () => false): Rewrite {
+  // A heredoc's body is text, not commands: the whole call stays as written.
+  if (command.includes('<<')) return { command, changes: [] }
   const parts = splitLine(command)
   const changes: { from: string; to: string }[] = []
   const out = parts.map((part, i) => {

@@ -29,7 +29,7 @@ Each window your plan reports: `5h`, `Week`, and a model's own week when your pl
 
 ## The pane
 
-`/limits`, or **Details** on the row. For each window:
+`/limits`, or a window's label on the row. For each window:
 
 - when it started and when it resets;
 - where an even pace would be now, and how far over or under you are;
@@ -42,4 +42,4 @@ Terminal and desktop app. Needs a Claude subscription: an API key reports no win
 
 ## Notes
 
-Windows show the freshest reading any open session has seen. Each session stores what its latest reply reported, and every refresh (on each reply, the moment a window moves a point, and every 30 seconds) shows the highest use across those readings for the current window, so another session's newer reply shows up here within 30 seconds. A window whose reset has passed is hidden until a reply reports it again. With every session idle nothing new arrives (there is no usage endpoint to ask), so between replies it can still read a little lower than the app's own usage menu. Percentages round to the nearest point (53.6% reads 54%). "Today" starts at the first reading on your local day.
+Windows show the freshest reading any open session has seen. Each session stores what its latest reply reported, and every refresh (on each reply, the moment a window moves a point, and every 30 seconds) shows the reading whose figures changed last, so another session's newer reply shows up here within 30 seconds, and an idle session's old figures don't hide it. A window whose reset has passed is hidden until a reply reports it again. With every session idle nothing new arrives (there is no usage endpoint to ask), so between replies it can still read a little lower than the app's own usage menu. Percentages round to the nearest point (53.6% reads 54%). "Today" starts at the first reading on your local day.

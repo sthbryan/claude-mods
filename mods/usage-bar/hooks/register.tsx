@@ -13,25 +13,29 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { DayMark, Window } from '../types'
+import type { DayMark, Reading, Window } from '../types'
 import { chip, slimBar, THEME_TONE, hasRoom } from './slim'
 import { dayOf, fmtLeft, fmtPct, fmtWhen, hasReset, isWindow, labelOf, mergeReadings, paceOf, paceState, sortWindows, titleOf } from './usage'
-import type { Reading } from './usage'
 
 const PANE = 'usage-bar'
 const windows = atom({ plugin: 'usage-bar', key: 'windows' } as const, [], { shape: 'windows-1' })
 const readAt = atom({ plugin: 'usage-bar', key: 'readAt' } as const, 0, { shape: 'read-1' })
+/** This session's figures, dated when they last changed. */
+const ownReading = atom({ plugin: 'usage-bar', key: 'own' } as const, null, { shape: 'own-1' })
 const marks = atom({ plugin: 'usage-bar', key: 'marks' } as const, {}, { shape: 'marks-1' })
 
 let ticker: { cancel: () => void } | undefined
 
 const READING = 'reading:'
+/** A reading this old that shows nowhere is deleted. */
+const STALE = 10 * 60_000
 
 /**
  * Every session stores its own reading under `reading:<session id>`, and every
  * refresh shows the freshest of all of them: the limits are the account's, so
- * another session's newer reply counts here too. Readings whose windows have
- * all reset are pruned.
+ * another session's newer reply counts here too. A reading is dated when its
+ * figures change, not when they are read: an idle session repeats old ones.
+ * Readings whose windows have all reset, or that newer ones replace, are pruned.
  */
 async function refresh($: EngineInterface) {
   const usage = await $.session.usage().catch(() => undefined)
@@ -40,10 +44,17 @@ async function refresh($: EngineInterface) {
   )
   const now = await $.clock.now()
   const readings: Reading[] = []
+  const old: { key: string; reading: Reading }[] = []
+  const sid = await $.session.id().catch(() => undefined)
   if (own.length > 0) {
-    readings.push({ at: now, list: own })
-    const sid = await $.session.id().catch(() => undefined)
-    if (sid) await $.store.set(`${READING}${sid}`, { at: now, list: own }).catch(() => undefined)
+    let mine = await read($, ownReading)
+    if (!mine || JSON.stringify(mine.list) !== JSON.stringify(own)) {
+      const fresh: Reading = { at: now, list: own }
+      mine = fresh
+      await update($, ownReading, () => fresh)
+      if (sid) await $.store.set(`${READING}${sid}`, fresh).catch(() => undefined)
+    }
+    readings.push(mine)
   }
   const keys = await $.store.keys().catch(() => [] as string[])
   for (const key of keys) {
@@ -59,9 +70,14 @@ async function refresh($: EngineInterface) {
       await $.store.delete(key).catch(() => undefined)
       continue
     }
-    readings.push({ at: Number(r!.at) || 0, list: live })
+    const reading = { at: Number(r!.at) || 0, list: live }
+    readings.push(reading)
+    if (key !== `${READING}${sid}` && now - reading.at > STALE) old.push({ key, reading })
   }
   const list = mergeReadings(readings, now)
+  // Every other session leaves a reading behind: one no window came from goes.
+  for (const { key, reading } of old)
+    if (!reading.list.some(w => list.includes(w))) await $.store.delete(key).catch(() => undefined)
   await update($, windows, () => list)
   await update($, readAt, () => Math.max(0, ...readings.map(r => r.at)))
 
@@ -81,13 +97,17 @@ async function refresh($: EngineInterface) {
   $.ui.invalidate('ui.render')
 }
 
+async function loadMarks($: EngineInterface) {
+  const stored = await $.store.get('marks')
+  if (stored && typeof stored === 'object') await update($, marks, () => stored as Record<string, DayMark>)
+}
+
 const openPane = ($: EngineInterface) => $.ui.open({ id: PANE, title: 'Usage' })
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const r = await next(e)
-    const stored = await $.store.get('marks')
-    if (stored && typeof stored === 'object') await update($, marks, () => stored as Record<string, DayMark>)
+    await loadMarks($)
     await $.command
       .register({ name: 'limits', description: 'Plan usage limits: each window, its pace and a daily budget' })
       .catch(err => $.ui.log(`usage-bar: /limits not registered: ${String(err)}`, { to: 'debug' }))
@@ -98,11 +118,21 @@ export const register: Register = on => {
   })
 
   on('session.end', async ($, e, next) => {
-    if (e.reason !== 'clear') {
+    // After /clear and /resume the process goes on, with no session.start.
+    if (e.reason !== 'clear' && e.reason !== 'resume') {
       ticker?.cancel()
       ticker = undefined
     }
     return next(e)
+  })
+
+  // Claude Code empties the mod's state when /clear or /resume swaps the
+  // conversation, after session.end: it is read again.
+  on('session.load', async ($, e, next) => {
+    const r = await next(e)
+    await loadMarks($).catch(() => undefined)
+    void refresh($)
+    return r
   })
 
   on('turn.complete', async ($, e, next) => {

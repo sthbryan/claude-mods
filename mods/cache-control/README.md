@@ -18,7 +18,7 @@ Or from `/mods`, if you have [mod-manager](../../mods/mod-manager). It loads in 
 
 Kept light: a short bar of what the last request read, wrote and sent new, the hit rate in the color of its state, the time left, the state in a dim word and, while warm, what a cold send would weigh (`~40×`, or dollars on the API), or a few colored words when the cache asks for something (send soon, cold, missed). Press **Cache** to open the pane, which has the cost of a cold send and the rest. A narrow terminal drops the bar.
 
-The time left changes color as it runs out: plain over half its lifetime, amber under half, amber with ⚠ under a quarter, and red with ⚠ in the last minutes and once it has expired, when it shows how long ago.
+The time left changes color as it runs out: plain over half its lifetime, amber under half, with *send soon to keep it* under a quarter, and red in the last minutes. Once it has expired the row says *cold* and what the next send weighs.
 
 | State | Meaning |
 | --- | --- |
@@ -33,16 +33,16 @@ The time left changes color as it runs out: plain over half its lifetime, amber 
 
 ## The pane
 
-`/cache`, or **Details** on the row: time left, context size, hit rate, the cost of a cold send, what the cache saved, the last request, and a table of turns.
+`/cache`, or **Cache** on the row: time left, context size, hit rate, the cost of a cold send, what the cache saved, the last request, and a table of turns.
 
 ## Features
 
-- **Confirm cold sends.** With the cache expired and a context of 50k tokens or more, it asks before your message goes out: how long ago it expired, how many tokens go out uncached, and what that costs against a warm cache. `/cache guard off` turns it off.
+- **Confirm cold sends.** With the cache expired and a context of 50k tokens or more, it asks before your message goes out: how long ago it expired, how many tokens go out uncached, and what that costs against a warm cache. It asks once per expired cache: say no and the message stays in the box, and sending it again goes ahead. `/cache guard off` turns it off.
 - **In your language.** The question and the expiry warning speak the language you write your prompts in (English, Spanish, Portuguese or French), or Claude Code's `language` setting when you have one. English until it can tell.
 - **Subscription or API.** On a Claude subscription a cold send costs no money, it uses more of your plan's limits, so the row, the question and the warning say how many times a warm send it weighs, with the API price beside it as a reference. **Show API prices** in the pane, or `/cache prices off`, leaves the plan weight alone. On the API, or once you're past your plan's limits, they say what it costs.
 - **Extend the cache.** The cache lasts its own lifetime after your last message (1 hour on a subscription) at no cost. **+1 hour**, **+3 hours** or **+8 hours** in the pane (or `/cache warm 2h`) keeps it past that, with a ping just before each expiry while you're idle. **Off**, or `/cache stop`, ends the extension: no more pings, and the cache runs out on its own. It's for this session only, and when you write again everything carries on.
 - **An idle cache costs nothing.** The countdown is the cache running out on its own: nothing is sent and nothing is charged while keep-warm is **Off**, and your next message starts it over. Only messages and keep-warm pings count.
-- **Cache lifetime.** **Auto** by default, set by hand to **1 hour** or **5 minutes** from the pane when needed. Auto follows Claude Code's own rules (`FORCE_PROMPT_CACHING_5M`, `CLAUDE_CODE_PROMPT_CACHE_TTL`, `promptCacheTtl`, `ENABLE_PROMPT_CACHING_1H`, then the account) and corrects itself from request timing.
+- **Cache lifetime.** **Auto** by default, set by hand to **1 hour** or **5 minutes** from the pane when needed. Auto follows Claude Code's own rules (`FORCE_PROMPT_CACHING_5M`, `CLAUDE_CODE_PROMPT_CACHE_TTL`, `promptCacheTtl`, `ENABLE_PROMPT_CACHING_1H`, then the account), and shows the lifetime Claude Code reports when it reports one, or else corrects itself from request timing.
 
 ## Options
 

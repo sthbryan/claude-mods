@@ -1,4 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { accountOf, decideTtl, fmtClock, fmtTokens, observeTtl, parseDuration } from '../hooks/cache'
@@ -46,15 +47,18 @@ const memory = (on: On, kept: Record<string, unknown> = {}) => {
   return kept
 }
 
-const base = (on: On, now: number, seeded: Sample[] = [], store = true, limits: unknown[] = []) => {
+/** What a test changes of the engine: the session's id, its cache's figures, a refused prompt. */
+type Engine = { sid?: string; promptCache?: unknown; drop?: string }
+
+const base = (on: On, now: number, seeded: Sample[] = [], store = true, limits: unknown[] = [], more: Engine = {}) => {
   if (store) mock.store(on)
   const clock = mock.clock(on, { now })
   on('command.register', () => ({ value: { command: 'cache' } }))
   on('ui.log', () => ({ value: undefined }) as never)
   on('ui.toast', () => ({ value: undefined }) as never)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  on('session.id', () => ({ value: 'sess-1' }) as never)
-  on('session.usage', () => ({ value: { startedAt: T0, context: { window: 1_000_000 }, rateLimits: limits } }) as never)
+  on('session.id', () => ({ value: more.sid ?? 'sess-1' }) as never)
+  on('session.usage', () => ({ value: { startedAt: T0, context: { window: 1_000_000 }, rateLimits: limits, promptCache: more.promptCache } }) as never)
   // The seeded requests are what the session measured before; later writes win.
   let isWritten = false
   on('state.set', (_, e, next) => {
@@ -64,13 +68,13 @@ const base = (on: On, now: number, seeded: Sample[] = [], store = true, limits: 
   on('state.get', ($, e, next) =>
     e.key === 'samples' && !isWritten ? { value: { value: { shape: 'samples-1', value: seeded }, version: 1 } } : next(e),
   )
-  on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('prompt.submit', (_, e) => (more.drop ? { drop: more.drop } : { text: e.text }))
   on('tool.call', () => ({ deny: 'dismissed' }))
   return clock
 }
-const start = ($: Parameters<Parameters<typeof test>[1]>[0]) => $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+const start = ($: Parameters<TestBody>[0]) => $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 
-const step = async ($: Parameters<Parameters<typeof test>[1]>[0], turnId: string) => {
+const step = async ($: Parameters<TestBody>[0], turnId: string) => {
   for await (const _ of $.turn.step({ turnId, index: 0, model: 'claude-opus-5-5' } as never)) void _
 }
 
@@ -348,4 +352,88 @@ test('a reply whose usage lacks cache counters never puts NaN on screen', async 
   await start($)
   await step($, 't1')
   expect((await $.command.run(run('status'))).text).not.toContain('NaN')
+})
+
+// ---- the question, the engine's own cache, /resume ----------------------------
+
+const send = ($: Parameters<TestBody>[0]) => $.prompt.submit({ text: 'ok', origin: { kind: 'composer' }, wait: false })
+
+test('a cache that goes cold again after new requests is asked about again', SLOW, async ($, on) => {
+  const clock = base(on, T0 + 2 * 60 * MIN, [big(T0)], true, PLAN)
+  on('turn.step', async function* (_, e) {
+    return { turnId: e.turnId, index: e.index, answer: 'ok', toolUses: [], usage: usage(190_000, 10_000) } as never
+  })
+  await start($)
+  expect((await send($)).drop).toBeDefined()
+  expect((await send($)).text).toBe('ok')
+  await step($, 't2')
+  await clock.advance(61 * MIN)
+  expect((await send($)).drop).toBeDefined()
+})
+
+test('it does not ask when Claude Code says the cache is warm, and shows the lifetime it reports', async ($, on) => {
+  const now = T0 + 10 * MIN
+  const promptCache = { isWarm: true, expiresAt: now + 50 * MIN, ttl: '1h' }
+  // no plan limits: by the account alone it would be a 5 minute cache
+  base(on, now, [big(T0)], true, [], { promptCache })
+  await start($)
+  expect((await $.command.run(run('status'))).text).toContain('1h cache (detected: reported by Claude Code)')
+  expect((await send($)).text).toBe('ok')
+})
+
+test('/resume swaps the meter to the other session and the clock goes on', SLOW, async ($, on) => {
+  const engine: Engine = { sid: 'sess-1' }
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  const kept = memory(on, { 'samples:sess-1': [big(T0)], 'samples:sess-2': [big(T0 - 5 * MIN, { read: 90_000 })], sessions: ['sess-2', 'sess-1'] })
+  const clock = base(on, T0 + MIN, [], false, PLAN, engine)
+  let pings = 0
+  on('model.fork', () => {
+    pings++
+    return { value: { isAnswered: true, text: 'ok', usage: usage(100_000, 0) } } as never
+  })
+  await start($)
+  expect((await $.command.run(run('status'))).text).toContain('200k tokens')
+
+  await $.session.end({ reason: 'resume', sessionId: 'sess-1', resume: { id: 'sess-1' } } as never)
+  engine.sid = 'sess-2'
+  await clock.advance(1000)
+  expect((await $.command.run(run('status'))).text).toContain('100k tokens')
+  expect(kept['samples:sess-1']).toBeDefined()
+
+  await $.command.run(run('warm 2h'))
+  await clock.advance(50 * MIN)
+  expect(pings).toBe(1)
+})
+
+test('a message another plugin refuses does not leave keep-warm waiting for a turn', SLOW, async ($, on) => {
+  const clock = base(on, T0 + MIN, [big(T0)], true, PLAN, { drop: 'no' })
+  let pings = 0
+  on('model.fork', () => {
+    pings++
+    return { value: { isAnswered: true, text: 'ok', usage: usage(200_000, 0) } } as never
+  })
+  await start($)
+  await $.command.run(run('warm 2h'))
+  expect((await send($)).drop).toBe('no')
+  await clock.advance(50 * MIN)
+  expect(pings).toBe(1)
+})
+
+test('a guard turned off stays off after /clear, which empties the mod\'s state', async ($, on) => {
+  base(on, T0 + MIN, [], true, PLAN)
+  let isEmptied = false
+  on('state.get', { key: 'guard' }, (_, e, next) => (isEmptied ? ({ value: { value: undefined, version: 0 } } as never) : next(e)))
+  on('state.set', { key: 'guard' }, (_, e, next) => {
+    isEmptied = false
+    return next(e)
+  })
+  // Only the engine can answer with a new session's id, so this one refuses the swap.
+  on('session.load', () => {
+    isEmptied = true
+    return { skip: 'test' }
+  })
+  await start($)
+  await $.command.run(run('guard off'))
+  await $.session.load({})
+  expect((await $.command.run(run('status'))).text).toContain('Confirm cold sends: no')
 })

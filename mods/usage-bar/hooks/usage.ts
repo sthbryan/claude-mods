@@ -5,7 +5,7 @@
  * share of time gone is how much of the limit an even pace would have used
  * by now. The budget spreads what is left over what time is left.
  */
-import type { Window } from '../types'
+import type { Reading, Window } from '../types'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -159,9 +159,6 @@ export function sortWindows<T extends { kind: string }>(ws: readonly T[]): T[] {
   return [...ws].sort((a, b) => rank(a.kind) - rank(b.kind) || a.kind.localeCompare(b.kind))
 }
 
-/** One session's reading: when it was taken and the windows it reported. */
-export type Reading = { at: number; list: Window[] }
-
 /** A window's reset in milliseconds; NaN when none is reported. */
 const resetMs = (w: Window): number => (w.resetsAt ? Date.parse(w.resetsAt) : NaN)
 
@@ -173,19 +170,23 @@ export const isWindow = (w: unknown): w is Window =>
 export const hasReset = (w: Window, now: number): boolean => resetMs(w) <= now
 
 /**
- * The freshest window of each kind across readings: the newest reset wins,
- * then the highest use (usage only climbs within a window). A window whose
+ * The freshest window of each kind across readings: the newest reading wins,
+ * since limits can also go down (a reset ahead of time, another account). Of
+ * two taken at once, the newest reset, then the highest use. A window whose
  * reset has passed is left out: its old percentage no longer holds.
  */
 export function mergeReadings(readings: readonly Reading[], now: number): Window[] {
-  const best = new Map<string, Window>()
+  const best = new Map<string, { at: number; w: Window }>()
+  const rank = (x: Window) => (Number.isFinite(resetMs(x)) ? resetMs(x) : -Infinity)
   for (const r of readings) {
     for (const w of r?.list ?? []) {
       if (!isWindow(w) || hasReset(w, now)) continue
       const b = best.get(w.kind)
-      const rank = (x: Window) => (Number.isFinite(resetMs(x)) ? resetMs(x) : -Infinity)
-      if (!b || rank(w) > rank(b) || (rank(w) === rank(b) && w.percentUsed > b.percentUsed)) best.set(w.kind, w)
+      const at = Number(r.at) || 0
+      const isFresher =
+        !b || at > b.at || (at === b.at && (rank(w) > rank(b.w) || (rank(w) === rank(b.w) && w.percentUsed > b.w.percentUsed)))
+      if (isFresher) best.set(w.kind, { at, w })
     }
   }
-  return sortWindows([...best.values()])
+  return sortWindows([...best.values()].map(b => b.w))
 }

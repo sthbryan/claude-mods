@@ -44,9 +44,11 @@ function withoutSkills(text: string, off: Set<string>): string {
   let isDropping = false
   for (const line of lines) {
     // A plugin's skill is `plugin:skill`: the name runs to the first colon that's followed by a space.
-    const m = /^- (\S+?):(?:\s|$)/.exec(line)
-    if (m) isDropping = off.has(m[1] ?? '')
-    else if (/^\S/.test(line)) isDropping = false
+    // One shown under another name is `- shown (name): …`. A description can run
+    // over several lines, so only the next entry or a blank line ends one.
+    const m = /^- (\S+?)(?: \(([^)]+)\))?:(?:\s|$)/.exec(line)
+    if (m) isDropping = off.has(m[1] ?? '') || off.has(m[2] ?? '')
+    else if (/^- |^\s*$/.test(line)) isDropping = false
     if (!isDropping) out.push(line)
   }
   return out.join('\n')
@@ -81,9 +83,21 @@ const textOf = (ran: { text?: string; result?: unknown }): string => {
   return content?.map(c => c.text ?? '').join('') ?? ''
 }
 
+const strings = (v: unknown): string[] | null => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : null)
+
+async function load($: EngineInterface) {
+  const kept = strings(await $.store.get(STORE_KEY))
+  if (kept) await update($, disabled, () => kept)
+}
+
+/**
+ * Changes what is blocked, on top of what is stored now: another open session
+ * may have blocked something since this one read it.
+ */
 const save = async ($: EngineInterface, fn: (off: string[]) => string[]) => {
-  await update($, disabled, off => [...new Set(fn(off))].sort())
-  await $.store.set(STORE_KEY, await read($, disabled))
+  const next = [...new Set(fn(strings(await $.store.get(STORE_KEY)) ?? []))].sort()
+  await update($, disabled, () => next)
+  await $.store.set(STORE_KEY, next)
 }
 
 const refresh = async ($: EngineInterface) => {
@@ -180,7 +194,12 @@ const setGroup = async ($: EngineInterface, g: Group, on: boolean, scope: Scope 
 
 const findGroup = (word: string, gs: Group[]) => {
   const w = word.toLowerCase()
-  return gs.find(g => g.section !== 'builtin' && (g.name.toLowerCase() === w || g.prefix.toLowerCase() === w))
+  const servers = gs.filter(g => g.section !== 'builtin')
+  const exact = servers.find(g => g.name.toLowerCase() === w || g.prefix.toLowerCase() === w)
+  if (exact) return exact
+  // The terminal names a connector "Claude ai Gmail": its own name is enough when only one ends so.
+  const ending = servers.filter(g => g.name.toLowerCase().endsWith(` ${w}`))
+  return ending.length === 1 ? ending[0] : undefined
 }
 
 const SECTIONS: { key: Section; title: string }[] = [
@@ -192,10 +211,7 @@ const SECTIONS: { key: Section; title: string }[] = [
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    const stored = await $.store.get(STORE_KEY)
-    if (Array.isArray(stored)) {
-      await update($, disabled, () => stored.filter((x): x is string => typeof x === 'string'))
-    }
+    await load($)
     await $.command.register({
       name: 'tools',
       description: 'Turn connectors, MCP servers and tools on or off',
@@ -204,6 +220,16 @@ export const register: Register = on => {
     const ran = await next(e)
     void refresh($)
     return ran
+  })
+
+  // Claude Code empties the mod's state when /clear or /resume swaps the
+  // conversation, with no session.start: without this, everything blocked
+  // would work again.
+  on('session.load', async ($, e, next) => {
+    const r = await next(e)
+    await load($)
+    void refresh($)
+    return r
   })
 
   on('turn.complete', async ($, e, next) => {
@@ -256,7 +282,7 @@ export const register: Register = on => {
 
     if (verb === 'list') {
       const lines = gs
-        .filter(g => g.section === 'connector' || g.section === 'local')
+        .filter(g => g.section !== 'builtin' && !LOCKED.has(g.prefix))
         .map(g => {
           const where = scopeOf(g, off)
           return `- ${g.name}: ${where ? (where === 'account' ? 'off everywhere' : 'off on this computer') : 'on'}`
@@ -318,7 +344,8 @@ export const register: Register = on => {
     const off = await read($, disabled)
     const open = await read($, expanded)
     const busy = await read($, pending)
-    const q = (await read($, query)).trim().toLowerCase()
+    const typed = await read($, query)
+    const q = typed.trim().toLowerCase()
     const gs = groupsOf(await read($, tools), await read($, servers))
     const skillList = await read($, skills)
 
@@ -598,7 +625,7 @@ export const register: Register = on => {
           <Input
             key="q"
             placeholder="Search"
-            value={q}
+            value={typed}
             onInput={v => void update($, query, () => v)}
             onSubmit={v => void update($, query, () => v)}
           />
@@ -609,7 +636,7 @@ export const register: Register = on => {
             {results.length === 0 && skillResults.length === 0 && (
               <Box paddingX={1}>
                 <Text dimColor size="footnote">
-                  Nothing matches "{q}".
+                  Nothing matches "{typed.trim()}".
                 </Text>
               </Box>
             )}

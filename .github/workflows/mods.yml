@@ -32,6 +32,19 @@ jobs:
           claude --version
           claude plugin test --help
 
+      - name: Check the marketplace and the shared files
+        run: |
+          python3 - <<'PY'
+          import glob, json, os, sys
+          listed = {p["source"].removeprefix("./"): p["name"] for p in json.load(open(".claude-plugin/marketplace.json"))["plugins"]}
+          there = {os.path.dirname(os.path.dirname(f)): json.load(open(f))["name"] for f in glob.glob("*/*/.claude-plugin/plugin.json")}
+          slim = {open(f).read() for f in glob.glob("mods/*/hooks/slim.tsx")}
+          wrong = [f"{d}: {listed.get(d)} in marketplace.json, {there.get(d)} in its plugin.json" for d in sorted(listed.keys() | there.keys()) if listed.get(d) != there.get(d)]
+          if len(slim) > 1: wrong.append("the copies of slim.tsx differ")
+          for w in wrong: print(f"::error::{w}")
+          sys.exit(bool(wrong))
+          PY
+
       - name: Validate and test every mod and theme
         run: |
           set -u

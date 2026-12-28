@@ -110,9 +110,9 @@ test('a skill turned off leaves the listing, the Skill tool and its own prompt',
   expect((await $.tool.call({ tool: 'Skill', skill: 'animate' } as never)).deny).toBeUndefined()
   expect((await $.skill.prompt({ skill: 'commit', text: 'x' } as never)).text).toContain('turned off')
 
-  const listing = '- animate: Build an animation\n- commit: Commits the changes\n  in small steps\nTail line'
+  const listing = '- animate: Build an animation\n- commit: Commits the changes\nTRIGGER: at column one\n  in small steps\n- ship-local (ship): Ships\n\nTail line'
   const shown = await $.prompt.attachment({ type: 'skill_listing', text: listing, origin: { kind: 'engine' } } as never)
-  expect(shown.text).toBe('- animate: Build an animation\nTail line')
+  expect(shown.text).toBe('- animate: Build an animation\n- ship-local (ship): Ships\n\nTail line')
 
   await $.command.run(run('on commit'))
   expect((await $.tool.call({ tool: 'Skill', skill: 'commit' } as never)).deny).toBeUndefined()
@@ -215,4 +215,76 @@ test('the pane offers Off here and Off everywhere for a connector', async ($, on
   await settle()
   expect(sets).toEqual([{ connector: G, enabled: false }])
   await ui.unmount()
+})
+
+// ---- the terminal, where no connector status is reported ------------------------
+
+const terminal = (on: On) => {
+  on('command.register', () => ({ value: { command: 'tools' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('tool.list', () => ({ value: [{ name: 'mcp__claude_ai_Gmail__send', description: 'send', mcp: true }, { name: 'mcp__linear__list', description: 'list', mcp: true }] }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('tool.call', () => ({ result: {} }))
+}
+
+test('in the terminal, a connector goes off by its own name and /tools list says so', async ($, on) => {
+  mock.store(on)
+  terminal(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect((await $.command.run(run('off gmail'))).text).toBe('Claude ai Gmail: off on this computer')
+  expect((await $.tool.call({ tool: 'mcp__claude_ai_Gmail__send' } as never)).deny).toContain('tool-toggle')
+  const listed = (await $.command.run(run('list'))).text
+  expect(listed).toContain('Claude ai Gmail: off on this computer')
+  expect(listed).toContain('Linear: on')
+})
+
+test('a block made by another open session is kept when this one makes its own', async ($, on) => {
+  const box = { value: ['Bash'] as unknown }
+  on('store.get', () => ({ value: box.value }) as never)
+  on('store.set', (_, e) => {
+    box.value = e.value
+    return { value: undefined } as never
+  })
+  terminal(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  box.value = ['Bash', 'WebFetch']
+  await $.command.run(run('off linear'))
+  expect(box.value).toEqual(['Bash', 'WebFetch', 'mcp:linear'])
+})
+
+test('the search box keeps what is typed, capitals and spaces included', async ($, on) => {
+  engine(on, [])
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await settle()
+  await $.command.run(run(''))
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.input({ key: 'q', text: 'Get ' } as never)
+  await settle()
+  const drawn = JSON.stringify(await ui.drawn())
+  expect(drawn).toContain('"Get "')
+  expect(drawn).toContain('get_thread')
+  await ui.unmount()
+})
+
+test('what is blocked stays blocked after /clear and /resume, which empty the mod\'s state', async ($, on) => {
+  engine(on, [])
+  let isEmptied = false
+  on('state.get', (_, e, next) => (isEmptied && e.key === 'disabled' ? ({ value: { value: undefined, version: 0 } } as never) : next(e)))
+  on('state.set', (_, e, next) => {
+    if (e.key === 'disabled') isEmptied = false
+    return next(e)
+  })
+  // Only the engine can answer with a new session's id, so this one refuses the swap.
+  on('session.load', () => {
+    isEmptied = true
+    return { skip: 'test' }
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await settle()
+  await $.command.run(run('off Bash'))
+  for (const swap of [{}, { id: 'other' }]) {
+    await $.session.load(swap)
+    expect((await $.tool.call({ tool: 'Bash', command: 'ls' })).deny).toContain('tool-toggle')
+  }
+  await settle()
 })

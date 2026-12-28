@@ -180,3 +180,8 @@ test('cd to a folder it cannot place does not borrow the project\'s manager', as
   await $.tool.call(bash('cd ../svc && npm install'))
   expect(ran[1]).toBe('cd ../svc && npm install')
 })
+
+test('a command with a heredoc is left as written, its text included', () => {
+  const cmd = "cat > README.md <<'EOF'\nnpm install\nEOF\nnpm install"
+  expect(rewrite(cmd, detectIn(files('bun.lock'))!)).toEqual({ command: cmd, changes: [] })
+})

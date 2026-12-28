@@ -281,3 +281,19 @@ test('the band shows the tokens per second of the last response', async ($, on) 
   await clock.advance(100)
   expect(await drawnBand($)).toContain('80 tok/s')
 })
+
+test('a subagent finishing neither measures nor asks to compact', async ($, on) => {
+  const used: Used = { total: 400_000, tokens: 400_000 }
+  const clock = engine(on, used)
+  on('turn.complete', () => ({ text: '' }) as never)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(100)
+  const before = used.calls
+  const done = { turnId: 't1', answer: 'done', durationMs: 10, isAborted: false, reason: 'end_turn' }
+  await $.turn.complete({ ...done, agentId: 'a1' } as never)
+  await clock.advance(2000)
+  expect(used.calls).toBe(before)
+  await $.turn.complete(done as never)
+  await clock.advance(2000)
+  expect((used.calls ?? 0) > (before ?? 0)).toBe(true)
+})
