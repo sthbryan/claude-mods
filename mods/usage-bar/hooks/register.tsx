@@ -97,13 +97,17 @@ async function refresh($: EngineInterface) {
   $.ui.invalidate('ui.render')
 }
 
+async function loadMarks($: EngineInterface) {
+  const stored = await $.store.get('marks')
+  if (stored && typeof stored === 'object') await update($, marks, () => stored as Record<string, DayMark>)
+}
+
 const openPane = ($: EngineInterface) => $.ui.open({ id: PANE, title: 'Usage' })
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const r = await next(e)
-    const stored = await $.store.get('marks')
-    if (stored && typeof stored === 'object') await update($, marks, () => stored as Record<string, DayMark>)
+    await loadMarks($)
     await $.command
       .register({ name: 'limits', description: 'Plan usage limits: each window, its pace and a daily budget' })
       .catch(err => $.ui.log(`usage-bar: /limits not registered: ${String(err)}`, { to: 'debug' }))
@@ -114,11 +118,21 @@ export const register: Register = on => {
   })
 
   on('session.end', async ($, e, next) => {
-    if (e.reason !== 'clear') {
+    // After /clear and /resume the process goes on, with no session.start.
+    if (e.reason !== 'clear' && e.reason !== 'resume') {
       ticker?.cancel()
       ticker = undefined
     }
     return next(e)
+  })
+
+  // Claude Code empties the mod's state when /clear or /resume swaps the
+  // conversation, after session.end: it is read again.
+  on('session.load', async ($, e, next) => {
+    const r = await next(e)
+    await loadMarks($).catch(() => undefined)
+    void refresh($)
+    return r
   })
 
   on('turn.complete', async ($, e, next) => {

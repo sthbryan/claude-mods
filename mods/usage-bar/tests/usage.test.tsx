@@ -260,3 +260,19 @@ test('readings that a newer one replaced are deleted, the one on screen and the 
   expect(kept['reading:recent']).toBeDefined()
   expect(kept['reading:shown']).toBeUndefined()
 })
+
+test('after a /resume the row keeps refreshing', async ($, on) => {
+  const kept: Record<string, unknown> = {}
+  sharedStore(on, kept, 'me')
+  const clock = mock.clock(on, { now: NOW })
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  on('session.usage', () => ({ value: { startedAt: NOW, context: { window: 1_000_000 }, rateLimits: [] } }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  await $.session.end({ reason: 'resume', sessionId: 'me', resume: { id: 'me' } } as never)
+  kept['reading:other'] = { at: NOW, list: [{ kind: 'five_hour', percentUsed: 33, resetsAt: iso(NOW + H) }] }
+  await clock.advance(30_000)
+  const band = await $.ui.mount(BAND)
+  expect(JSON.stringify(await band.drawn())).toContain('33%')
+  await band.unmount()
+})
