@@ -24,7 +24,7 @@ Each folder has its own README with everything it does, its commands and options
 
 ## Requirements
 
-- **Claude Code 2.1.325 or newer.** Check with `claude --version`.
+- **Claude Code 2.1.358 or newer.** Check with `claude --version`.
 - **For themes, a recent Claude desktop app.**
 
 ## Install
