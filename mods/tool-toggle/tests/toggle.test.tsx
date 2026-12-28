@@ -252,6 +252,20 @@ test('a block made by another open session is kept when this one makes its own',
   expect(box.value).toEqual(['Bash', 'WebFetch', 'mcp:linear'])
 })
 
+test('the search box keeps what is typed, capitals and spaces included', async ($, on) => {
+  engine(on, [])
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await settle()
+  await $.command.run(run(''))
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.input({ key: 'q', text: 'Get ' } as never)
+  await settle()
+  const drawn = JSON.stringify(await ui.drawn())
+  expect(drawn).toContain('"Get "')
+  expect(drawn).toContain('get_thread')
+  await ui.unmount()
+})
+
 test('what is blocked stays blocked after /clear and /resume, which empty the mod\'s state', async ($, on) => {
   engine(on, [])
   let isEmptied = false

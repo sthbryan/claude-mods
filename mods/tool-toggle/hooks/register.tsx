@@ -344,7 +344,8 @@ export const register: Register = on => {
     const off = await read($, disabled)
     const open = await read($, expanded)
     const busy = await read($, pending)
-    const q = (await read($, query)).trim().toLowerCase()
+    const typed = await read($, query)
+    const q = typed.trim().toLowerCase()
     const gs = groupsOf(await read($, tools), await read($, servers))
     const skillList = await read($, skills)
 
@@ -624,7 +625,7 @@ export const register: Register = on => {
           <Input
             key="q"
             placeholder="Search"
-            value={q}
+            value={typed}
             onInput={v => void update($, query, () => v)}
             onSubmit={v => void update($, query, () => v)}
           />
@@ -635,7 +636,7 @@ export const register: Register = on => {
             {results.length === 0 && skillResults.length === 0 && (
               <Box paddingX={1}>
                 <Text dimColor size="footnote">
-                  Nothing matches "{q}".
+                  Nothing matches "{typed.trim()}".
                 </Text>
               </Box>
             )}
