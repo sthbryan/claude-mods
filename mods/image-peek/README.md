@@ -12,7 +12,7 @@ claude plugin marketplace add sthbryan/claude-mods
 claude plugin install image-peek@claude-mods
 ```
 
-It loads in your next session. If you have another image mod, such as `image-view`, uninstall it or you'll see everything twice.
+It needs Claude Code 2.1.358 or newer, and loads in your next session. If you have another image mod, such as `image-view`, uninstall it or you'll see everything twice.
 
 ## What it does
 
